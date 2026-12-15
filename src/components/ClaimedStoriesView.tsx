@@ -1,4 +1,5 @@
-import { ArrowRight, Cloud } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Check, Cloud, Copy } from 'lucide-react';
 import type { Story } from '../types/story';
 import { LangTag } from './LangTag';
 import { WriterBadge } from './WriterBadge';
@@ -9,6 +10,7 @@ interface ClaimedStoriesViewProps {
   isSigningIn: boolean;
   onSignIn: () => void;
   onOpenSummary: (storyId: number) => void;
+  onCopyPitch: (story: Story) => void;
   onUnclaim: (storyId: number) => void;
   onBrowseFeed: () => void;
 }
@@ -19,9 +21,31 @@ export function ClaimedStoriesView({
   isSigningIn,
   onSignIn,
   onOpenSummary,
+  onCopyPitch,
   onUnclaim,
   onBrowseFeed,
 }: ClaimedStoriesViewProps) {
+  const [copiedStoryId, setCopiedStoryId] = useState<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyClick = (story: Story) => {
+    onCopyPitch(story);
+    setCopiedStoryId(story.id);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedStoryId(null);
+    }, 2000);
+  };
   const claimedStories = stories.filter((story) => Boolean(story.claimedBy));
   const uniqueWriters = new Set(claimedStories.map((story) => story.claimedBy)).size;
 
@@ -114,7 +138,7 @@ export function ClaimedStoriesView({
                 {story.headline}
               </h2>
 
-              <div className="flex items-center justify-between pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => onOpenSummary(story.id)}
@@ -124,13 +148,28 @@ export function ClaimedStoriesView({
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => onUnclaim(story.id)}
-                  className="px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-[12px] leading-[16px] font-medium text-on-surface hover:bg-surface-container-low transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
-                >
-                  Unclaim
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyClick(story)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-[12px] leading-[16px] font-medium text-on-surface hover:bg-surface-container-low transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
+                  >
+                    {copiedStoryId === story.id ? (
+                      <Check className="w-3.5 h-3.5 text-secondary shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-on-surface-variant shrink-0" aria-hidden="true" />
+                    )}
+                    <span>Copy Pitch for Google Chat</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onUnclaim(story.id)}
+                    className="px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-[12px] leading-[16px] font-medium text-on-surface hover:bg-surface-container-low transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
+                  >
+                    Unclaim
+                  </button>
+                </div>
               </div>
             </article>
           ))}

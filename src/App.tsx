@@ -5,6 +5,7 @@ import {
   normalizeClusterHeadline,
 } from './utils/storyClustering';
 import { recomputeStoryVelocity } from './utils/storyVelocity';
+import { copyPitchForGoogleChat } from './utils/googleChatPitch';
 import { useFirebaseAuth } from './context/FirebaseProvider';
 import {
   deleteClaimFromCloud,
@@ -926,6 +927,18 @@ export default function App() {
     }
   }, [showToast, signOutUser]);
 
+  const handleCopyGoogleChatPitch = useCallback(
+    async (story: Story) => {
+      const copied = await copyPitchForGoogleChat(story);
+      if (copied) {
+        showToast('Pitch copied for Google Chat');
+      } else {
+        showToast('Unable to copy pitch to clipboard');
+      }
+    },
+    [showToast]
+  );
+
   const activeFilterKey = useMemo(
     () => buildFilterKey(activeLangFilter, activeBeatFilter, searchQuery),
     [activeLangFilter, activeBeatFilter, searchQuery]
@@ -987,6 +1000,7 @@ export default function App() {
             onRequestClaim={setClaimModalStory}
             onUnclaim={(id) => void handleUnclaimStory(id)}
             onOpenOriginalSource={setSourceModalStory}
+            onCopyPitch={(story) => void handleCopyGoogleChatPitch(story)}
           />
         )}
 
@@ -997,6 +1011,7 @@ export default function App() {
             isSigningIn={isSigningIn}
             onSignIn={() => void signInWithGoogle()}
             onOpenSummary={handleOpenSummary}
+            onCopyPitch={(story) => void handleCopyGoogleChatPitch(story)}
             onUnclaim={(id) => void handleUnclaimStory(id)}
             onBrowseFeed={() => switchView('feed')}
           />

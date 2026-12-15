@@ -1,4 +1,5 @@
-import { ArrowLeft, ExternalLink, FileText } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Check, Copy, ExternalLink, FileText } from 'lucide-react';
 import type { Story } from '../types/story';
 import { HeatingUpBadge } from './HeatingUpBadge';
 import { LangTag } from './LangTag';
@@ -10,6 +11,7 @@ interface StorySummaryViewProps {
   onRequestClaim: (story: Story) => void;
   onUnclaim: (storyId: number) => void;
   onOpenOriginalSource: (story: Story) => void;
+  onCopyPitch: (story: Story) => void;
 }
 
 export function StorySummaryView({
@@ -18,7 +20,36 @@ export function StorySummaryView({
   onRequestClaim,
   onUnclaim,
   onOpenOriginalSource,
+  onCopyPitch,
 }: StorySummaryViewProps) {
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setCopiedId(null);
+  }, [story.id]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const isCopied = copiedId === story.id;
+
+  const handleCopyClick = () => {
+    onCopyPitch(story);
+    setCopiedId(story.id);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedId(null);
+    }, 2000);
+  };
+
   return (
     <section aria-labelledby="summary-headline" className="space-y-6">
       <div>
@@ -139,13 +170,27 @@ export function StorySummaryView({
               <span aria-hidden="true" className="w-2 h-2 rounded-full bg-outline shrink-0" />
               <span>Unclaimed — Ready for assignment</span>
             </div>
-            <button
-              type="button"
-              onClick={() => onRequestClaim(story)}
-              className="px-4 py-2 rounded-xl bg-primary-container text-on-primary text-[14px] leading-[20px] font-medium hover:opacity-90 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
-            >
-              Claim Story
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyClick}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface text-[13px] leading-[20px] font-medium hover:bg-surface-container-low active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
+              >
+                {isCopied ? (
+                  <Check className="w-4 h-4 text-secondary shrink-0" aria-hidden="true" />
+                ) : (
+                  <Copy className="w-4 h-4 text-on-surface-variant shrink-0" aria-hidden="true" />
+                )}
+                <span>Copy Pitch for Google Chat</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onRequestClaim(story)}
+                className="px-4 py-2 rounded-xl bg-primary-container text-on-primary text-[14px] leading-[20px] font-medium hover:opacity-90 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
+              >
+                Claim Story
+              </button>
+            </div>
           </div>
         ) : (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-6 border-t border-outline-variant">
@@ -158,13 +203,27 @@ export function StorySummaryView({
                 ({story.claimedAt})
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => onUnclaim(story.id)}
-              className="px-4 py-2 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface text-[14px] leading-[20px] font-medium hover:bg-surface-container-low active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
-            >
-              Unclaim Story
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyClick}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface text-[13px] leading-[20px] font-medium hover:bg-surface-container-low active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
+              >
+                {isCopied ? (
+                  <Check className="w-4 h-4 text-secondary shrink-0" aria-hidden="true" />
+                ) : (
+                  <Copy className="w-4 h-4 text-on-surface-variant shrink-0" aria-hidden="true" />
+                )}
+                <span>Copy Pitch for Google Chat</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onUnclaim(story.id)}
+                className="px-4 py-2 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface text-[14px] leading-[20px] font-medium hover:bg-surface-container-low active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
+              >
+                Unclaim Story
+              </button>
+            </div>
           </div>
         )}
       </article>
