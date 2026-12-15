@@ -1,0 +1,6 @@
+{
+  "name": "SAYS News Pulse",
+  "description": "Live Malaysian newsroom curation across EN, BM, and ZH sources.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

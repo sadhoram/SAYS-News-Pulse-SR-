@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SAYS News Pulse</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "secondary-container": "#2170e4",
+            "surface-container": "#e7eefe",
+            "surface-variant": "#dce2f3",
+            "background": "#f9f9ff",
+            "on-primary-fixed": "#141b2b",
+            "inverse-surface": "#2a313d",
+            "inverse-on-surface": "#ebf1ff",
+            "tertiary-fixed-dim": "#dcc2a4",
+            "on-surface-variant": "#45464c",
+            "surface-container-low": "#f0f3ff",
+            "secondary-fixed-dim": "#adc6ff",
+            "on-background": "#151c27",
+            "on-primary-container": "#7d8497",
+            "on-surface": "#151c27",
+            "on-secondary": "#ffffff",
+            "on-tertiary-container": "#968065",
+            "on-secondary-fixed-variant": "#004395",
+            "on-primary-fixed-variant": "#404758",
+            "surface-tint": "#575e70",
+            "surface-container-high": "#e2e8f8",
+            "outline": "#76777d",
+            "secondary": "#0058be",
+            "surface-container-highest": "#dce2f3",
+            "on-secondary-fixed": "#001a42",
+            "tertiary-fixed": "#f9debf",
+            "primary-container": "#141b2b",
+            "on-tertiary-fixed-variant": "#55442d",
+            "outline-variant": "#c6c6cd",
+            "on-error": "#ffffff",
+            "error-container": "#ffdad6",
+            "surface": "#f9f9ff",
+            "primary-fixed": "#dce2f7",
+            "tertiary": "#000000",
+            "on-secondary-container": "#fefcff",
+            "inverse-primary": "#c0c6db",
+            "error": "#ba1a1a",
+            "surface-dim": "#d3daea",
+            "tertiary-container": "#261906",
+            "on-primary": "#ffffff",
+            "on-error-container": "#93000a",
+            "surface-container-lowest": "#ffffff",
+            "on-tertiary-fixed": "#261906",
+            "on-tertiary": "#ffffff",
+            "primary": "#000000",
+            "secondary-fixed": "#d8e2ff",
+            "primary-fixed-dim": "#c0c6db",
+            "surface-bright": "#f9f9ff"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-md": "1rem",
+            "space-xs": "0.25rem",
+            "space-xl": "2rem",
+            "margin": "2rem",
+            "gutter": "1.5rem",
+            "space-lg": "1.5rem",
+            "space-sm": "0.5rem"
+          },
+          "fontFamily": {
+            "label-md": ["Inter"],
+            "body-md": ["Inter"],
+            "label-lg": ["Inter"],
+            "label-sm": ["Inter"],
+            "title-lg": ["Inter"],
+            "headline-md": ["Inter"],
+            "headline-lg": ["Inter"],
+            "headline-sm": ["Inter"],
+            "body-lg": ["Inter"],
+            "title-md": ["Inter"],
+            "body-sm": ["Inter"]
+          },
+          "fontSize": {
+            "label-md": ["12px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "title-lg": ["18px", { "lineHeight": "26px", "fontWeight": "600" }],
+            "headline-md": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-sm": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "400" }],
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "body-sm": ["13px", { "lineHeight": "20px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 18px;
+      line-height: 1;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background min-h-screen flex flex-col">
+<!-- Persistent Top Navigation Bar -->
+<header class="sticky top-0 z-30 w-full bg-surface-container-lowest border-b border-outline-variant">
+<div class="flex justify-between items-center w-full max-w-7xl mx-auto px-8 h-16">
+<!-- Left: Brand Logo -->
+<div class="flex items-center gap-8">
+<button class="text-title-lg font-title-lg font-bold text-on-surface tracking-tight flex items-center gap-2 focus:outline-none" onclick="switchView('feed')">
+<span class="w-2 h-2 rounded-full bg-secondary-container inline-block"></span>
+<span>SAYS News Pulse</span>
+</button>
+<!-- Navigation Links -->
+<nav class="hidden md:flex items-center gap-6 h-16">
+<button class="h-full flex items-center text-label-lg font-label-lg border-b-2 border-primary text-primary font-semibold pb-1 transition-all duration-150" id="nav-all-news" onclick="switchView('feed')">
+            All News
+          </button>
+<button class="h-full flex items-center gap-2 text-label-lg font-label-lg text-on-surface-variant pb-1 hover:text-on-surface transition-all duration-150" id="nav-claimed-stories" onclick="switchView('claimed')">
+<span>Claimed Stories</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container text-on-secondary-fixed-variant text-label-sm font-label-sm font-semibold" id="nav-claimed-count">2</span>
+</button>
+</nav>
+</div>
+<!-- Right: User Pill -->
+<div class="flex items-center gap-3">
+<div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container text-on-secondary-fixed text-label-md font-label-md border border-secondary-fixed">
+<span class="w-2 h-2 rounded-full bg-secondary-container"></span>
+<span>Senior Writer</span>
+</div>
+</div>
+</div>
+<!-- Mobile Navigation Bar -->
+<div class="md:hidden flex border-t border-outline-variant px-4 bg-surface-container-lowest">
+<button class="flex-1 py-2.5 text-center text-label-md font-label-md border-b-2 border-primary text-primary font-semibold" id="mobile-nav-all" onclick="switchView('feed')">
+        All News
+      </button>
+<button class="flex-1 py-2.5 text-center text-label-md font-label-md text-on-surface-variant flex items-center justify-center gap-1.5" id="mobile-nav-claimed" onclick="switchView('claimed')">
+<span>Claimed Stories</span>
+<span class="px-1.5 py-0.5 rounded-full bg-surface-container text-on-secondary-fixed-variant text-label-sm font-label-sm font-semibold" id="mobile-nav-claimed-count">2</span>
+</button>
+</div>
+</header>
+<!-- Main Centered Content Container (max-width 860px) -->
+<main class="flex-1 w-full max-w-[860px] mx-auto px-4 sm:px-6 py-8">
+<!-- VIEW 1: COMBINED NEWS FEED ("All News") -->
+<section class="space-y-6" id="view-feed">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<div>
+<h1 class="text-headline-md font-headline-md text-on-surface">Editorial Wire</h1>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">Live Malaysian newsroom curation across EN, BM, and ZH sources.</p>
+</div>
+<!-- Language Filter Bar -->
+<div aria-label="Language filter" class="inline-flex p-1 rounded-xl bg-surface-container-low border border-outline-variant self-start sm:self-auto" role="group">
+<button class="lang-filter-btn px-3 py-1.5 rounded-lg text-label-md font-label-md bg-surface-container-lowest text-on-surface shadow-sm transition-all" data-lang="All" onclick="setLanguageFilter('All')">All</button>
+<button class="lang-filter-btn px-3 py-1.5 rounded-lg text-label-md font-label-md text-on-surface-variant hover:text-on-surface transition-all" data-lang="EN" onclick="setLanguageFilter('EN')">EN</button>
+<button class="lang-filter-btn px-3 py-1.5 rounded-lg text-label-md font-label-md text-on-surface-variant hover:text-on-surface transition-all" data-lang="BM" onclick="setLanguageFilter('BM')">BM</button>
+<button class="lang-filter-btn px-3 py-1.5 rounded-lg text-label-md font-label-md text-on-surface-variant hover:text-on-surface transition-all" data-lang="ZH" onclick="setLanguageFilter('ZH')">ZH</button>
+</div>
+</div>
+<!-- Feed List -->
+<div class="space-y-3" id="feed-container">
+<!-- Cards injected by JS -->
+</div>
+</section>
+<!-- VIEW 2: STORY SUMMARY VIEW -->
+<section class="hidden space-y-6" id="view-summary">
+<div>
+<button class="inline-flex items-center gap-1.5 text-label-lg font-label-lg text-on-surface-variant hover:text-on-surface transition-colors" onclick="switchView('feed')">
+<span class="material-symbols-outlined">arrow_back</span>
+<span>Back to All News</span>
+</button>
+</div>
+<article class="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 sm:p-8 space-y-6" id="summary-card">
+<!-- Dynamic Content injected by JS -->
+</article>
+</section>
+<!-- VIEW 3: CLAIMED STORIES -->
+<section class="hidden space-y-6" id="view-claimed">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+<div>
+<h1 class="text-headline-md font-headline-md text-on-surface">Claimed Stories</h1>
+<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5" id="claimed-subtitle">2 active claims across 2 writers</p>
+</div>
+</div>
+<div class="space-y-3" id="claimed-container">
+<!-- Claimed cards injected by JS -->
+</div>
+</section>
+</main>
+<!-- Minimal Confirmation Toast -->
+<div class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200" id="toast">
+<div class="flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-primary-container text-on-primary text-label-lg font-label-lg shadow-lg">
+<span class="material-symbols-outlined text-secondary-fixed-dim">check_circle</span>
+<span id="toast-message">Story claimed by Senior Writer</span>
+</div>
+</div>
+<script>
+    // Initial 5 Malaysian news stories in shared JS state
+    const stories = [
+      {
+        id: 1,
+        headline: "Viral Petaling Jaya Cafe Draws 2-Hour Queues Over RM15 Matcha Croissant",
+        preview: "Customers began lining up before 7:30 AM at the SS2 bakery after a TikTok review garnered 400k views overnight.",
+        source: "Threads",
+        lang: "EN",
+        langLabel: "EN",
+        time: "12 mins ago",
+        claimedBy: null,
+        claimedAt: null,
+        bullets: [
+          "A neighborhood bakery in SS2, Petaling Jaya, saw queues stretching two blocks after its RM15 ceremonial-grade matcha croissant went viral on Threads and TikTok.",
+          "The owner announced a strict limit of two pastries per customer starting this Friday to prevent scalping and manage kitchen capacity.",
+          "Foodies praised the flaky lamination and bittersweet Uji matcha cream, though some commuters joked about the two-hour wait time."
+        ],
+        originalHeadline: "Viral Petaling Jaya Cafe Draws 2-Hour Queues Over RM15 Matcha Croissant"
+      },
+      {
+        id: 2,
+        headline: "KL Hawkers Warn Kopi Prices May Rise by 30 Sen Next Month Amid Bean Shortage",
+        preview: "Traditional kopitiam operators cite a 22% jump in Robusta wholesale costs and higher condensed milk prices.",
+        source: "SinChewDaily",
+        lang: "ZH",
+        langLabel: "Translated from ZH",
+        time: "25 mins ago",
+        claimedBy: "Mayvin",
+        claimedAt: "18 mins ago",
+        bullets: [
+          "The Kuala Lumpur & Selangor Coffeeshop Owners Association warned that a cup of kopi O or kopi susu could increase by 20 to 30 sen starting next month.",
+          "Suppliers attribute the hike to prolonged dry weather in major Robusta-producing regions, driving raw bean import costs up by over 20%.",
+          "Several veteran hawkers in Pudu and Cheras said they are absorbing costs for now but cannot rule out adjustments if dairy prices climb further."
+        ],
+        originalHeadline: "咖啡豆短缺成本飙升 吉隆坡茶室业者预警下月咖啡或涨价30仙"
+      },
+      {
+        id: 3,
+        headline: "Rapid KL Announces Extended LRT Operating Hours for Weekend Concert at Bukit Jalil",
+        preview: "Train services will run until 1:00 AM on Saturday and Sunday to ease post-concert congestion.",
+        source: "BeritaHarian",
+        lang: "BM",
+        langLabel: "Translated from BM",
+        time: "40 mins ago",
+        claimedBy: null,
+        claimedAt: null,
+        bullets: [
+          "LRT operating hours will be extended until 1:00 AM on both Saturday and Sunday to accommodate concertgoers.",
+          "Bukit Jalil LRT station will remain open for departing passengers, with connecting interchange stations operating for exit only.",
+          "Commuters are advised to use Touch 'n Go cards or My50 passes for faster entry and smooth boarding after the event."
+        ],
+        originalHeadline: "Rapid KL Umum Lanjutan Waktu Operasi LRT Sempena Konsert Hujung Minggu di Bukit Jalil"
+      },
+      {
+        id: 4,
+        headline: "Driver Caught on Dashcam Reversing Down LDP Highway Exit Sparks Online Outrage",
+        preview: "The reckless manoeuvre near Kelana Jaya forced two oncoming vehicles to swerve onto the emergency lane.",
+        source: "ChinaPress",
+        lang: "ZH",
+        langLabel: "Translated from ZH",
+        time: "1 hr ago",
+        claimedBy: "Wanxiang",
+        claimedAt: "45 mins ago",
+        bullets: [
+          "A 28-second dashcam clip showing a white sedan reversing against traffic along an LDP highway exit ramp has drawn widespread condemnation.",
+          "Netizens urged traffic police to issue an immediate summons, noting that the driver endangered multiple motorists during evening peak hours.",
+          "Petaling Jaya police confirmed they are reviewing the footage to identify the vehicle's registration number."
+        ],
+        originalHeadline: "白沙罗大道出口惊现倒车司机 行车记录仪画面曝光引网民怒批"
+      },
+      {
+        id: 5,
+        headline: "New Direct Penang-to-Tokyo Flight Route Rumoured for Late 2026",
+        preview: "Aviation insiders point to slot applications filed for four-times-weekly widebody services from Bayan Lepas.",
+        source: "MalayMail",
+        lang: "EN",
+        langLabel: "EN",
+        time: "2 hrs ago",
+        claimedBy: null,
+        claimedAt: null,
+        bullets: [
+          "Industry sources indicate a major regional carrier is evaluating a direct four-times-weekly flight between Penang International Airport and Tokyo Narita.",
+          "The proposed route aims to tap into growing semiconductor business travel and northern Malaysian leisure demand.",
+          "State tourism officials welcomed the potential link, noting it would be Penang's first direct connection to Japan since 2019."
+        ],
+        originalHeadline: "New Direct Penang-to-Tokyo Flight Route Rumoured for Late 2026"
+      }
+    ];
+
+    // App State
+    let currentView = 'feed'; // 'feed' | 'summary' | 'claimed'
+    let activeLangFilter = 'All'; // 'All' | 'EN' | 'BM' | 'ZH'
+    let selectedStoryId = null;
+    let toastTimeout = null;
+
+    // Writer Badge Styling Helper
+    function getWriterBadgeHTML(writer) {
+      if (!writer) return '';
+      if (writer === 'Senior Writer') {
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-container text-on-secondary-fixed-variant border border-secondary-fixed text-label-md font-label-md">
+          <span class="w-1.5 h-1.5 rounded-full bg-secondary-container"></span>
+          Senior Writer
+        </span>`;
+      }
+      if (writer === 'Mayvin') {
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant border border-tertiary-fixed-dim text-label-md font-label-md">
+          <span class="w-1.5 h-1.5 rounded-full bg-on-tertiary-container"></span>
+          Mayvin
+        </span>`;
+      }
+      if (writer === 'Wanxiang') {
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed-variant border border-primary-fixed-dim text-label-md font-label-md">
+          <span class="w-1.5 h-1.5 rounded-full bg-surface-tint"></span>
+          Wanxiang
+        </span>`;
+      }
+      return '';
+    }
+
+    // Language Pill Helper
+    function getLangPillHTML(langLabel) {
+      return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-surface-container-low text-on-surface-variant border border-outline-variant text-label-md font-label-md">${langLabel}</span>`;
+    }
+
+    // Toast Helper
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-message');
+      toastMsg.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-2');
+      }, 2800);
+    }
+
+    // Update Claimed Count Badges
+    function updateClaimedCount() {
+      const claimedCount = stories.filter(s => Boolean(s.claimedBy)).length;
+      document.getElementById('nav-claimed-count').textContent = claimedCount;
+      document.getElementById('mobile-nav-claimed-count').textContent = claimedCount;
+    }
+
+    // Switch View
+    function switchView(view, storyId = null) {
+      currentView = view;
+      if (storyId !== null) {
+        selectedStoryId = storyId;
+      }
+
+      document.getElementById('view-feed').classList.add('hidden');
+      document.getElementById('view-summary').classList.add('hidden');
+      document.getElementById('view-claimed').classList.add('hidden');
+
+      // Update Nav Active States
+      const navAll = document.getElementById('nav-all-news');
+      const navClaimed = document.getElementById('nav-claimed-stories');
+      const mobileAll = document.getElementById('mobile-nav-all');
+      const mobileClaimed = document.getElementById('mobile-nav-claimed');
+
+      if (view === 'feed' || view === 'summary') {
+        navAll.className = "h-full flex items-center text-label-lg font-label-lg border-b-2 border-primary text-primary font-semibold pb-1 transition-all duration-150";
+        navClaimed.className = "h-full flex items-center gap-2 text-label-lg font-label-lg text-on-surface-variant pb-1 hover:text-on-surface transition-all duration-150";
+        mobileAll.className = "flex-1 py-2.5 text-center text-label-md font-label-md border-b-2 border-primary text-primary font-semibold";
+        mobileClaimed.className = "flex-1 py-2.5 text-center text-label-md font-label-md text-on-surface-variant flex items-center justify-center gap-1.5";
+      } else if (view === 'claimed') {
+        navClaimed.className = "h-full flex items-center gap-2 text-label-lg font-label-lg border-b-2 border-primary text-primary font-semibold pb-1 transition-all duration-150";
+        navAll.className = "h-full flex items-center text-label-lg font-label-lg text-on-surface-variant pb-1 hover:text-on-surface transition-all duration-150";
+        mobileClaimed.className = "flex-1 py-2.5 text-center text-label-md font-label-md border-b-2 border-primary text-primary font-semibold flex items-center justify-center gap-1.5";
+        mobileAll.className = "flex-1 py-2.5 text-center text-label-md font-label-md text-on-surface-variant";
+      }
+
+      if (view === 'feed') {
+        document.getElementById('view-feed').classList.remove('hidden');
+        renderFeed();
+      } else if (view === 'summary') {
+        document.getElementById('view-summary').classList.remove('hidden');
+        renderSummary();
+      } else if (view === 'claimed') {
+        document.getElementById('view-claimed').classList.remove('hidden');
+        renderClaimed();
+      }
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // Language Filter
+    function setLanguageFilter(lang) {
+      activeLangFilter = lang;
+      document.querySelectorAll('.lang-filter-btn').forEach(btn => {
+        if (btn.dataset.lang === lang) {
+          btn.className = "lang-filter-btn px-3 py-1.5 rounded-lg text-label-md font-label-md bg-surface-container-lowest text-on-surface shadow-sm transition-all";
+        } else {
+          btn.className = "lang-filter-btn px-3 py-1.5 rounded-lg text-label-md font-label-md text-on-surface-variant hover:text-on-surface transition-all";
+        }
+      });
+      renderFeed();
+    }
+
+    // Render Combined News Feed
+    function renderFeed() {
+      const container = document.getElementById('feed-container');
+      const filtered = activeLangFilter === 'All'
+        ? stories
+        : stories.filter(s => s.lang === activeLangFilter);
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-8 text-center">
+            <p class="text-body-md font-body-md text-on-surface-variant">No stories match the selected language filter.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map(story => `
+        <div onclick="switchView('summary', ${story.id})" class="group bg-surface-container-lowest border border-outline-variant rounded-xl p-5 hover:bg-surface-container-low transition-colors cursor-pointer">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-label-md font-label-md font-semibold text-on-surface">${story.source}</span>
+              <span class="text-outline-variant">•</span>
+              ${getLangPillHTML(story.langLabel)}
+              <span class="text-outline-variant">•</span>
+              <span class="text-label-md font-label-md text-on-surface-variant">${story.time}</span>
+            </div>
+            <div>
+              ${getWriterBadgeHTML(story.claimedBy)}
+            </div>
+          </div>
+
+          <h2 class="text-title-md font-title-md text-on-surface group-hover:text-secondary transition-colors mb-1.5">${story.headline}</h2>
+          <p class="text-body-sm font-body-sm text-on-surface-variant line-clamp-1 mb-4">${story.preview}</p>
+
+          <div class="flex items-center justify-end">
+            <button onclick="event.stopPropagation(); switchView('summary', ${story.id})" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-label-md font-label-md text-on-surface hover:bg-surface-container-high transition-colors">
+              <span>Read Summary</span>
+              <span class="material-symbols-outlined">arrow_forward</span>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // Render Story Summary View
+    function renderSummary() {
+      const story = stories.find(s => s.id === selectedStoryId);
+      if (!story) return;
+
+      const card = document.getElementById('summary-card');
+
+      let actionFooterHTML = '';
+      if (!story.claimedBy) {
+        actionFooterHTML = `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-6 border-t border-outline-variant">
+            <div class="flex items-center gap-2 text-body-sm font-body-sm text-on-surface-variant">
+              <span class="w-2 h-2 rounded-full bg-outline"></span>
+              <span>Unclaimed — Ready for assignment</span>
+            </div>
+            <button onclick="claimStory(${story.id})" class="px-4 py-2 rounded-xl bg-primary-container text-on-primary text-label-lg font-label-lg hover:opacity-90 active:scale-[0.98] transition-all">
+              Claim Story
+            </button>
+          </div>
+        `;
+      } else if (story.claimedBy === 'Senior Writer') {
+        actionFooterHTML = `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-6 border-t border-outline-variant">
+            <div class="flex items-center gap-2.5">
+              ${getWriterBadgeHTML(story.claimedBy)}
+              <span class="text-body-sm font-body-sm text-on-surface-variant">Claimed ${story.claimedAt}</span>
+            </div>
+            <button onclick="unclaimStory(${story.id}, 'summary')" class="px-4 py-2 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface text-label-lg font-label-lg hover:bg-surface-container-low active:scale-[0.98] transition-all">
+              Unclaim Story
+            </button>
+          </div>
+        `;
+      } else {
+        actionFooterHTML = `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-6 border-t border-outline-variant">
+            <div class="flex items-center gap-2.5">
+              <span class="text-body-sm font-body-sm text-on-surface-variant">Claimed by</span>
+              ${getWriterBadgeHTML(story.claimedBy)}
+              <span class="text-body-sm font-body-sm text-on-surface-variant">(${story.claimedAt})</span>
+            </div>
+          </div>
+        `;
+      }
+
+      card.innerHTML = `
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-full bg-surface-container-low border border-outline-variant text-label-md font-label-md font-semibold text-on-surface">${story.source}</span>
+            ${getLangPillHTML(story.langLabel)}
+            <span class="text-label-md font-label-md text-on-surface-variant">${story.time}</span>
+          </div>
+          <h1 class="text-headline-md font-headline-md text-on-surface">${story.headline}</h1>
+        </div>
+
+        <!-- 3-Bullet English Summary Card -->
+        <div class="bg-surface-container-low border border-outline-variant rounded-xl p-5 space-y-3">
+          <div class="flex items-center gap-2 text-label-md font-label-md text-on-surface font-semibold uppercase tracking-wider">
+            <span class="material-symbols-outlined text-secondary">summarize</span>
+            <span>English Summary</span>
+          </div>
+          <ul class="space-y-2.5 text-body-md font-body-md text-on-surface list-disc pl-5">
+            ${story.bullets.map(b => `<li>${b}</li>`).join('')}
+          </ul>
+        </div>
+
+        <!-- Muted Original Headline Box -->
+        <div class="bg-background border border-outline-variant rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="space-y-0.5">
+            <span class="text-label-sm font-label-sm text-on-surface-variant uppercase tracking-wider">Original Headline (${story.source})</span>
+            <p class="text-body-sm font-body-sm text-on-surface font-medium">${story.originalHeadline}</p>
+          </div>
+          <a href="#original-source" onclick="event.preventDefault(); showToast('Opening original ${story.source} article in new tab...')" class="inline-flex items-center gap-1 text-label-md font-label-md text-secondary hover:underline shrink-0">
+            <span>View Original Source</span>
+            <span class="material-symbols-outlined">open_in_new</span>
+          </a>
+        </div>
+
+        ${actionFooterHTML}
+      `;
+    }
+
+    // Render Claimed Stories View
+    function renderClaimed() {
+      const container = document.getElementById('claimed-container');
+      const subtitle = document.getElementById('claimed-subtitle');
+      const claimedStories = stories.filter(s => Boolean(s.claimedBy));
+      const uniqueWriters = new Set(claimedStories.map(s => s.claimedBy)).size;
+
+      subtitle.textContent = `${claimedStories.length} active ${claimedStories.length === 1 ? 'claim' : 'claims'} across ${uniqueWriters} ${uniqueWriters === 1 ? 'writer' : 'writers'}`;
+
+      if (claimedStories.length === 0) {
+        container.innerHTML = `
+          <div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-8 text-center space-y-2">
+            <p class="text-title-md font-title-md text-on-surface">No claimed stories</p>
+            <p class="text-body-sm font-body-sm text-on-surface-variant">Head over to All News to claim a story for your queue.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = claimedStories.map(story => `
+        <div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-label-md font-label-md font-semibold text-on-surface">${story.source}</span>
+              <span class="text-outline-variant">•</span>
+              ${getLangPillHTML(story.langLabel)}
+              <span class="text-outline-variant">•</span>
+              <span class="text-label-md font-label-md text-on-surface-variant">Claimed ${story.claimedAt}</span>
+            </div>
+            <div>
+              ${getWriterBadgeHTML(story.claimedBy)}
+            </div>
+          </div>
+
+          <h2 class="text-title-md font-title-md text-on-surface">${story.headline}</h2>
+
+          <div class="flex items-center justify-between pt-2">
+            <button onclick="switchView('summary', ${story.id})" class="inline-flex items-center gap-1 text-label-md font-label-md text-secondary hover:underline">
+              <span>View Summary</span>
+              <span class="material-symbols-outlined">arrow_forward</span>
+            </button>
+
+            ${story.claimedBy === 'Senior Writer' ? `
+              <button onclick="unclaimStory(${story.id}, 'claimed')" class="px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-label-md font-label-md text-on-surface hover:bg-surface-container-low transition-colors">
+                Unclaim
+              </button>
+            ` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // Claim Story Action
+    function claimStory(id) {
+      const story = stories.find(s => s.id === id);
+      if (!story) return;
+      story.claimedBy = 'Senior Writer';
+      story.claimedAt = 'Just now';
+      updateClaimedCount();
+      renderSummary();
+      renderClaimed();
+      renderFeed();
+      showToast('Story claimed by Senior Writer');
+    }
+
+    // Unclaim Story Action
+    function unclaimStory(id, sourceView) {
+      const story = stories.find(s => s.id === id);
+      if (!story) return;
+      story.claimedBy = null;
+      story.claimedAt = null;
+      updateClaimedCount();
+      if (sourceView === 'summary') {
+        renderSummary();
+      } else if (sourceView === 'claimed') {
+        renderClaimed();
+      }
+      renderFeed();
+      showToast('Story unclaimed');
+    }
+
+    // Initialize App
+    updateClaimedCount();
+    renderFeed();
+  </script>
+</body></html>
