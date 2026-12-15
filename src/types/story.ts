@@ -1,7 +1,23 @@
 export type LanguageCode = 'EN' | 'BM' | 'ZH';
 export type LanguageFilter = 'All' | LanguageCode;
-export type WriterName = 'Senior Writer' | 'Mayvin' | 'Wanxiang';
+export type BeatCategory =
+  | 'Travel'
+  | 'Tech'
+  | 'Economy'
+  | 'Entertainment'
+  | 'Crime'
+  | 'Politics';
+export type BeatFilter = 'All Beats' | BeatCategory;
 export type ViewMode = 'feed' | 'summary' | 'claimed';
+
+export interface ClusterSource {
+  source: string;
+  sourceDomain: string;
+  sourceUrl?: string;
+  headline: string;
+  lang: LanguageCode;
+  time: string;
+}
 
 export interface Story {
   id: number;
@@ -14,7 +30,11 @@ export interface Story {
   langLabel: string;
   time: string;
   trendTopic?: string;
-  claimedBy: WriterName | null;
+  beat?: BeatCategory;
+  clusterSources?: ClusterSource[];
+  isHeatingUp?: boolean;
+  velocityReason?: string;
+  claimedBy: string | null;
   claimedAt: string | null;
   bullets: [string, string, string];
   originalHeadline: string;

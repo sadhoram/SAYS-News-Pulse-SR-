@@ -1,77 +1,62 @@
-import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Check } from 'lucide-react';
-import type { ViewMode, WriterName } from '../types/story';
-import { WRITERS } from '../data/stories';
+import { LogIn, LogOut } from 'lucide-react';
+import type { User } from 'firebase/auth';
+import type { ViewMode } from '../types/story';
 
 interface HeaderProps {
   currentView: ViewMode;
   claimedCount: number;
-  activeWriter: WriterName;
+  user: User | null;
+  authReady: boolean;
+  isSigningIn: boolean;
   onSwitchView: (view: ViewMode) => void;
-  onSelectWriter: (writer: WriterName) => void;
+  onSignIn: () => void;
+  onSignOut: () => void;
 }
 
 export function Header({
   currentView,
   claimedCount,
-  activeWriter,
+  user,
+  authReady,
+  isSigningIn,
   onSwitchView,
-  onSelectWriter,
+  onSignIn,
+  onSignOut,
 }: HeaderProps) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setMenuOpen(false);
-      }
-    }
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setMenuOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, []);
-
   const isFeedActive = currentView === 'feed' || currentView === 'summary';
   const isClaimedActive = currentView === 'claimed';
 
+  const accountLabel = user?.displayName?.split(' ')[0] || user?.email?.split('@')[0] || 'Writer';
+
   return (
     <header className="sticky top-0 z-30 w-full bg-surface-container-lowest border-b border-outline-variant">
-      <div className="flex justify-between items-center w-full max-w-7xl mx-auto px-4 sm:px-8 h-16 gap-6">
-        <div className="flex items-center gap-8 h-full">
-          <button
-            type="button"
-            onClick={() => onSwitchView('feed')}
-            className="font-display text-[18px] leading-[26px] font-bold text-on-surface tracking-tight flex items-center gap-2.5 whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-secondary cursor-pointer"
+      <div className="flex justify-between items-center w-full max-w-7xl mx-auto px-4 sm:px-8 h-16 gap-4 sm:gap-8">
+        <button
+          type="button"
+          onClick={() => onSwitchView('feed')}
+          className="font-display text-[18px] leading-[26px] font-bold text-on-surface tracking-tight flex items-center gap-2.5 whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-secondary cursor-pointer"
+        >
+          <svg
+            aria-hidden="true"
+            width="18"
+            height="18"
+            viewBox="0 0 18 18"
+            fill="none"
+            className="shrink-0"
           >
-            <svg
-              aria-hidden="true"
-              width="18"
-              height="18"
-              viewBox="0 0 18 18"
-              fill="none"
-              className="shrink-0"
-            >
-              <rect width="18" height="18" rx="5" fill="#2170e4" />
-              <path
-                d="M3.5 9.5H6L7.5 5.5L10.5 12.5L12 9.5H14.5"
-                stroke="#ffffff"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span>SAYS News Pulse</span>
-          </button>
+            <rect width="18" height="18" rx="5" fill="#2170e4" />
+            <path
+              d="M3.5 9.5H6L7.5 5.5L10.5 12.5L12 9.5H14.5"
+              stroke="#ffffff"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span>SAYS News Pulse</span>
+        </button>
 
+        <div className="flex items-center gap-4 sm:gap-6 h-16">
           <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6 h-16">
             <button
               type="button"
@@ -102,54 +87,34 @@ export function Header({
               </span>
             </button>
           </nav>
-        </div>
 
-        <div className="relative flex items-center gap-3 shrink-0" ref={menuRef}>
-          <button
-            type="button"
-            onClick={() => setMenuOpen((prev) => !prev)}
-            aria-expanded={menuOpen}
-            aria-haspopup="listbox"
-            aria-label={`Active writer: ${activeWriter}. Switch writer profile`}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container text-on-secondary-fixed text-[12px] leading-[16px] font-medium border border-secondary-fixed hover:bg-surface-container-high transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
-          >
-            <span aria-hidden="true" className="w-2 h-2 rounded-full bg-secondary-container shrink-0" />
-            <span>{activeWriter}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-on-secondary-fixed-variant" aria-hidden="true" />
-          </button>
-
-          {menuOpen && (
-            <div
-              role="listbox"
-              aria-label="Select active writer"
-              className="absolute right-0 top-full mt-2 w-48 bg-surface-container-lowest border border-outline-variant rounded-xl shadow-lg py-1.5 z-50"
-            >
-              <div className="px-3 py-1.5 text-[11px] leading-[14px] font-medium text-on-surface-variant border-b border-outline-variant/60">
-                Active desk profile
-              </div>
-              {WRITERS.map((writer) => {
-                const selected = writer === activeWriter;
-                return (
+          {authReady && (
+            <div className="flex items-center gap-2 shrink-0">
+              {user ? (
+                <div className="flex items-center gap-2.5">
+                  <span className="hidden sm:inline text-[12px] leading-[16px] font-medium text-on-surface-variant whitespace-nowrap">
+                    {accountLabel}
+                  </span>
                   <button
-                    key={writer}
                     type="button"
-                    role="option"
-                    aria-selected={selected}
-                    onClick={() => {
-                      onSelectWriter(writer);
-                      setMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between px-3 py-2 text-left text-[13px] leading-[20px] transition-colors cursor-pointer ${
-                      selected
-                        ? 'bg-surface-container-low text-on-surface font-semibold'
-                        : 'text-on-surface-variant hover:bg-surface-container-low/60 hover:text-on-surface'
-                    }`}
+                    onClick={onSignOut}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-[12px] leading-[16px] font-medium text-on-surface hover:bg-surface-container-low transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
                   >
-                    <span>{writer}</span>
-                    {selected && <Check className="w-3.5 h-3.5 text-secondary" aria-hidden="true" />}
+                    <LogOut className="w-3.5 h-3.5 text-on-surface-variant" aria-hidden="true" />
+                    <span>Sign out</span>
                   </button>
-                );
-              })}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onSignIn}
+                  disabled={isSigningIn}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-container text-on-primary text-[12px] leading-[16px] font-medium hover:opacity-90 disabled:opacity-60 transition-opacity whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
+                >
+                  <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{isSigningIn ? 'Signing in...' : 'Sign in'}</span>
+                </button>
+              )}
             </div>
           )}
         </div>

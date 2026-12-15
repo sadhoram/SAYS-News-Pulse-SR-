@@ -1,0 +1,207 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated newsroom writer profile and default claimant initials.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the writer.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Writer Google display name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified writer email address (PII, owner-only).",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "defaultClaimant": {
+          "type": "string",
+          "description": "Writer's preferred name or initials for story claims.",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the writer profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the writer profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "defaultClaimant",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ClaimedStory": {
+      "title": "ClaimedStory",
+      "description": "A live Malaysian news story claimed by an authenticated writer for editorial coverage.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the writer who owns this claim record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storyId": {
+          "type": "integer",
+          "description": "Deterministic numeric identifier of the wire story."
+        },
+        "headline": {
+          "type": "string",
+          "description": "English editorial headline.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "preview": {
+          "type": "string",
+          "description": "Concise 1-sentence English summary preview.",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "source": {
+          "type": "string",
+          "description": "Original publisher or newsroom source name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "sourceDomain": {
+          "type": "string",
+          "description": "Domain of the original source.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "sourceUrl": {
+          "type": "string",
+          "description": "Optional canonical URL of the source article.",
+          "maxLength": 600
+        },
+        "lang": {
+          "type": "string",
+          "description": "Source language code.",
+          "enum": ["EN", "BM", "ZH"]
+        },
+        "langLabel": {
+          "type": "string",
+          "description": "Human-readable source language label.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "time": {
+          "type": "string",
+          "description": "Relative publication time label.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "trendTopic": {
+          "type": "string",
+          "description": "Optional trend or wire topic tag.",
+          "maxLength": 100
+        },
+        "beat": {
+          "type": "string",
+          "description": "Optional editorial beat category.",
+          "enum": [
+            "Travel",
+            "Tech",
+            "Economy",
+            "Entertainment",
+            "Crime",
+            "Politics"
+          ]
+        },
+        "claimedBy": {
+          "type": "string",
+          "description": "Writer name or initials shown on the claim badge.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "claimedAt": {
+          "type": "string",
+          "description": "Display label indicating when the story was claimed.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "bullets": {
+          "type": "array",
+          "description": "Three concise English editorial summary bullet points."
+        },
+        "originalHeadline": {
+          "type": "string",
+          "description": "Original source headline prior to translation.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "originalExcerpt": {
+          "type": "array",
+          "description": "Original source excerpt paragraphs."
+        },
+        "publishedTimestamp": {
+          "type": "string",
+          "description": "Formatted MYT publication timestamp.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the claim was saved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the claim was last updated."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "storyId",
+        "headline",
+        "preview",
+        "source",
+        "sourceDomain",
+        "lang",
+        "langLabel",
+        "time",
+        "claimedBy",
+        "claimedAt",
+        "bullets",
+        "originalHeadline",
+        "originalExcerpt",
+        "publishedTimestamp",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private writer profile storing verified email and preferred default claimant initials."
+    },
+    "/users/{userId}/claimed_stories/{claimId}": {
+      "schema": { "$ref": "#/entities/ClaimedStory" },
+      "description": "Stories claimed by the writer, synchronized across sessions and devices."
+    }
+  }
+}

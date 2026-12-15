@@ -4,6 +4,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import {
+  areHeadlinesSameStory,
+  areStoriesSameEvent,
+  normalizeClusterHeadline,
+} from './src/utils/storyClustering.ts';
+import {
+  assessStoryVelocity,
+  type VelocityInput,
+} from './src/utils/storyVelocity.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -21,6 +30,16 @@ const ai = new GoogleGenAI({
 
 type LangCode = 'EN' | 'BM' | 'ZH';
 type LangFilter = 'All' | LangCode;
+type BeatCategory =
+  | 'Travel'
+  | 'Tech'
+  | 'Economy'
+  | 'Entertainment'
+  | 'Crime'
+  | 'Politics';
+type BeatFilter = 'All Beats' | BeatCategory;
+
+const MAX_ARTICLE_AGE_MS = 24 * 60 * 60 * 1000;
 
 interface FeedSourceSpec {
   url: string;
@@ -29,6 +48,17 @@ interface FeedSourceSpec {
   defaultSource: string;
   defaultDomain: string;
   topic: string;
+  beat: BeatCategory;
+  autoClassifyBeat?: boolean;
+}
+
+interface ClusterSourceItem {
+  source: string;
+  sourceDomain: string;
+  sourceUrl?: string;
+  headline: string;
+  lang: LangCode;
+  time: string;
 }
 
 interface RawParsedArticle {
@@ -43,6 +73,18 @@ interface RawParsedArticle {
   time: string;
   publishedTimestamp: string;
   trendTopic: string;
+  beat: BeatCategory;
+  engagement?: VelocityInput['engagement'];
+  mergedSources?: Array<{
+    source: string;
+    sourceDomain: string;
+    sourceUrl: string;
+    title: string;
+    lang: LangCode;
+    time: string;
+    snippet: string;
+    engagement?: VelocityInput['engagement'];
+  }>;
 }
 
 interface NormalizedWireStory {
@@ -52,10 +94,14 @@ interface NormalizedWireStory {
   source: string;
   sourceDomain: string;
   sourceUrl?: string;
-  lang: LangCode;
+  lang: LanguageCode;
   langLabel: string;
   time: string;
   trendTopic: string;
+  beat: BeatCategory;
+  clusterSources?: ClusterSourceItem[];
+  isHeatingUp?: boolean;
+  velocityReason?: string;
   claimedBy: null;
   claimedAt: null;
   bullets: [string, string, string];
@@ -64,8 +110,10 @@ interface NormalizedWireStory {
   publishedTimestamp: string;
 }
 
+type LanguageCode = LangCode;
+
 const FEED_WAVES: FeedSourceSpec[][] = [
-  // Wave 0: Top Malaysian Wire + Google Trends MY + Reddit r/malaysia
+  // Wave 0: Top Malaysian Wire + Google Trends MY + Reddit r/malaysia (last 24h)
   [
     {
       url: 'https://trends.google.com/trending/rss?geo=MY',
@@ -74,6 +122,8 @@ const FEED_WAVES: FeedSourceSpec[][] = [
       defaultSource: 'GoogleTrendsMY',
       defaultDomain: 'trends.google.com',
       topic: 'Trending MY',
+      beat: 'Entertainment',
+      autoClassifyBeat: true,
     },
     {
       url: 'https://news.google.com/rss?hl=en-MY&gl=MY&ceid=MY:en',
@@ -82,6 +132,8 @@ const FEED_WAVES: FeedSourceSpec[][] = [
       defaultSource: 'GoogleNewsMY',
       defaultDomain: 'news.google.com',
       topic: 'Top Wire',
+      beat: 'Politics',
+      autoClassifyBeat: true,
     },
     {
       url: 'https://news.google.com/rss?hl=ms-MY&gl=MY&ceid=MY:ms',
@@ -90,25 +142,61 @@ const FEED_WAVES: FeedSourceSpec[][] = [
       defaultSource: 'BeritaMY',
       defaultDomain: 'news.google.com',
       topic: 'Berita Semasa',
+      beat: 'Politics',
+      autoClassifyBeat: true,
     },
     {
-      url: 'https://news.google.com/rss/search?q=%E9%A9%AC%E6%9D%A5%E8%A5%BF%E4%BA%9A&hl=zh-CN&gl=MY&ceid=MY:zh-Hans',
+      url: 'https://news.google.com/rss?hl=zh-CN&gl=MY&ceid=MY:zh-Hans',
+      kind: 'rss',
+      lang: 'ZH',
+      defaultSource: 'GoogleNewsZH',
+      defaultDomain: 'news.google.com',
+      topic: 'Malaysia ZH',
+      beat: 'Politics',
+      autoClassifyBeat: true,
+    },
+    {
+      url: 'https://www.malaysiakini.com/rss/zh/news.rss',
+      kind: 'rss',
+      lang: 'ZH',
+      defaultSource: 'MalaysiakiniZH',
+      defaultDomain: 'malaysiakini.com',
+      topic: 'Malaysia ZH',
+      beat: 'Politics',
+      autoClassifyBeat: true,
+    },
+    {
+      url: 'https://news.google.com/rss/search?q=%E9%A9%AC%E6%9D%A5%E8%A5%BF%E4%BA%9A+when:1d&hl=zh-CN&gl=MY&ceid=MY:zh-Hans',
       kind: 'rss',
       lang: 'ZH',
       defaultSource: 'ChineseWireMY',
       defaultDomain: 'news.google.com',
       topic: 'Malaysia ZH',
+      beat: 'Politics',
+      autoClassifyBeat: true,
     },
     {
-      url: 'https://www.reddit.com/r/malaysia/hot.json?limit=15',
+      url: 'https://www.reddit.com/r/malaysia/hot.json?limit=20',
       kind: 'reddit-json',
       lang: 'EN',
       defaultSource: 'RedditMY',
       defaultDomain: 'reddit.com/r/malaysia',
-      topic: 'Viral Discussion',
+      topic: 'Community Buzz',
+      beat: 'Entertainment',
+      autoClassifyBeat: true,
+    },
+    {
+      url: 'https://news.google.com/rss/search?q=(%22on+Threads%22+OR+%22di+Threads%22+OR+viral+OR+tular)+Malaysia+when:1d&hl=en-MY&gl=MY&ceid=MY:en',
+      kind: 'rss',
+      lang: 'EN',
+      defaultSource: 'ThreadsBuzzMY',
+      defaultDomain: 'threads.com',
+      topic: 'Social Velocity',
+      beat: 'Entertainment',
+      autoClassifyBeat: true,
     },
   ],
-  // Wave 1: Direct Malaysian portals + Viral / Social Trends
+  // Wave 1: Politics & Crime (last 24h)
   [
     {
       url: 'https://www.malaymail.com/feed/rss/malaysia',
@@ -116,7 +204,9 @@ const FEED_WAVES: FeedSourceSpec[][] = [
       lang: 'EN',
       defaultSource: 'MalayMail',
       defaultDomain: 'malaymail.com',
-      topic: 'National',
+      topic: 'Malaysia',
+      beat: 'Politics',
+      autoClassifyBeat: true,
     },
     {
       url: 'https://www.freemalaysiatoday.com/feed/',
@@ -124,26 +214,67 @@ const FEED_WAVES: FeedSourceSpec[][] = [
       lang: 'EN',
       defaultSource: 'FMT',
       defaultDomain: 'freemalaysiatoday.com',
-      topic: 'Breaking',
+      topic: 'Malaysia',
+      beat: 'Politics',
+      autoClassifyBeat: true,
     },
     {
-      url: 'https://news.google.com/rss/search?q=viral+OR+tular+OR+Threads+OR+TikTok+Malaysia&hl=ms-MY&gl=MY&ceid=MY:ms',
+      url: 'https://news.google.com/rss/search?q=(Malaysia+politics+OR+parliament+OR+cabinet+OR+minister+OR+Anwar)+when:1d&hl=en-MY&gl=MY&ceid=MY:en',
+      kind: 'rss',
+      lang: 'EN',
+      defaultSource: 'PoliticsMY',
+      defaultDomain: 'news.google.com',
+      topic: 'Politics',
+      beat: 'Politics',
+    },
+    {
+      url: 'https://news.google.com/rss/search?q=(politik+OR+parlimen+OR+menteri+OR+kerajaan)+Malaysia+when:1d&hl=ms-MY&gl=MY&ceid=MY:ms',
       kind: 'rss',
       lang: 'BM',
-      defaultSource: 'TularMY',
+      defaultSource: 'PolitikMY',
       defaultDomain: 'news.google.com',
-      topic: 'Viral Trend',
+      topic: 'Politics',
+      beat: 'Politics',
     },
     {
-      url: 'https://news.google.com/rss/search?q=吉隆坡+OR+大马+热议+OR+网民&hl=zh-CN&gl=MY&ceid=MY:zh-Hans',
+      url: 'https://news.google.com/rss/headlines/section/topic/NATION?hl=zh-CN&gl=MY&ceid=MY:zh-Hans',
       kind: 'rss',
       lang: 'ZH',
-      defaultSource: 'MalaysiaZH',
+      defaultSource: 'PoliticsZH',
       defaultDomain: 'news.google.com',
-      topic: 'Social Buzz',
+      topic: 'Politics',
+      beat: 'Politics',
+      autoClassifyBeat: true,
+    },
+    {
+      url: 'https://news.google.com/rss/search?q=(police+OR+arrested+OR+charged+OR+crime+OR+court+OR+fraud)+Malaysia+when:1d&hl=en-MY&gl=MY&ceid=MY:en',
+      kind: 'rss',
+      lang: 'EN',
+      defaultSource: 'CrimeWatchMY',
+      defaultDomain: 'news.google.com',
+      topic: 'Crime',
+      beat: 'Crime',
+    },
+    {
+      url: 'https://news.google.com/rss/search?q=(polis+OR+ditahan+OR+mahkamah+OR+jenayah+OR+siasatan)+Malaysia+when:1d&hl=ms-MY&gl=MY&ceid=MY:ms',
+      kind: 'rss',
+      lang: 'BM',
+      defaultSource: 'JenayahMY',
+      defaultDomain: 'news.google.com',
+      topic: 'Crime',
+      beat: 'Crime',
+    },
+    {
+      url: `https://news.google.com/rss/search?q=${encodeURIComponent('(警方 OR 逮捕 OR 法庭 OR 罪案 OR 诈骗) 马来西亚 when:1d')}&hl=zh-CN&gl=MY&ceid=MY:zh-Hans`,
+      kind: 'rss',
+      lang: 'ZH',
+      defaultSource: 'CrimeZH',
+      defaultDomain: 'news.google.com',
+      topic: 'Crime',
+      beat: 'Crime',
     },
   ],
-  // Wave 2: Tech, Telco, EV & Business
+  // Wave 2: Tech & Economy (last 24h)
   [
     {
       url: 'https://soyacincau.com/feed/',
@@ -151,7 +282,8 @@ const FEED_WAVES: FeedSourceSpec[][] = [
       lang: 'EN',
       defaultSource: 'SoyaCincau',
       defaultDomain: 'soyacincau.com',
-      topic: 'Tech & EV',
+      topic: 'Tech',
+      beat: 'Tech',
     },
     {
       url: 'https://amanz.my/feed/',
@@ -159,7 +291,26 @@ const FEED_WAVES: FeedSourceSpec[][] = [
       lang: 'BM',
       defaultSource: 'Amanz',
       defaultDomain: 'amanz.my',
-      topic: 'Teknologi',
+      topic: 'Tech',
+      beat: 'Tech',
+    },
+    {
+      url: 'https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-MY&gl=MY&ceid=MY:en',
+      kind: 'rss',
+      lang: 'EN',
+      defaultSource: 'TechMY',
+      defaultDomain: 'news.google.com',
+      topic: 'Tech',
+      beat: 'Tech',
+    },
+    {
+      url: 'https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=zh-CN&gl=MY&ceid=MY:zh-Hans',
+      kind: 'rss',
+      lang: 'ZH',
+      defaultSource: 'TechZH',
+      defaultDomain: 'news.google.com',
+      topic: 'Tech',
+      beat: 'Tech',
     },
     {
       url: 'https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-MY&gl=MY&ceid=MY:en',
@@ -168,76 +319,82 @@ const FEED_WAVES: FeedSourceSpec[][] = [
       defaultSource: 'BusinessMY',
       defaultDomain: 'news.google.com',
       topic: 'Economy',
+      beat: 'Economy',
     },
     {
-      url: 'https://news.google.com/rss/search?q=马来西亚+经济+OR+令吉+OR+物价&hl=zh-CN&gl=MY&ceid=MY:zh-Hans',
+      url: 'https://news.google.com/rss/search?q=(ekonomi+OR+ringgit+OR+Bank+Negara+OR+Bursa)+Malaysia+when:1d&hl=ms-MY&gl=MY&ceid=MY:ms',
+      kind: 'rss',
+      lang: 'BM',
+      defaultSource: 'EkonomiMY',
+      defaultDomain: 'news.google.com',
+      topic: 'Economy',
+      beat: 'Economy',
+    },
+    {
+      url: 'https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=zh-CN&gl=MY&ceid=MY:zh-Hans',
       kind: 'rss',
       lang: 'ZH',
       defaultSource: 'EconomyZH',
       defaultDomain: 'news.google.com',
       topic: 'Economy',
+      beat: 'Economy',
     },
   ],
-  // Wave 3: Metro, Transport, States & Infrastructure
-  [
-    {
-      url: 'https://news.google.com/rss/headlines/section/topic/NATION?hl=en-MY&gl=MY&ceid=MY:en',
-      kind: 'rss',
-      lang: 'EN',
-      defaultSource: 'NationMY',
-      defaultDomain: 'news.google.com',
-      topic: 'Metro',
-    },
-    {
-      url: 'https://news.google.com/rss/search?q=LRT+OR+MRT+OR+Rapid+KL+OR+lebuhraya+Malaysia&hl=ms-MY&gl=MY&ceid=MY:ms',
-      kind: 'rss',
-      lang: 'BM',
-      defaultSource: 'InfoTrafikMY',
-      defaultDomain: 'news.google.com',
-      topic: 'Transport',
-    },
-    {
-      url: 'https://news.google.com/rss/search?q=槟城+OR+柔佛+OR+沙巴+OR+砂拉越+新闻&hl=zh-CN&gl=MY&ceid=MY:zh-Hans',
-      kind: 'rss',
-      lang: 'ZH',
-      defaultSource: 'RegionalZH',
-      defaultDomain: 'news.google.com',
-      topic: 'Regional',
-    },
-  ],
-  // Wave 4: Entertainment, Food, Lifestyle & Sports
+  // Wave 3: Entertainment & Travel (last 24h)
   [
     {
       url: 'https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?hl=en-MY&gl=MY&ceid=MY:en',
       kind: 'rss',
       lang: 'EN',
-      defaultSource: 'LifestyleMY',
+      defaultSource: 'EntertainmentMY',
       defaultDomain: 'news.google.com',
       topic: 'Entertainment',
+      beat: 'Entertainment',
     },
     {
-      url: 'https://news.google.com/rss/headlines/section/topic/SPORTS?hl=en-MY&gl=MY&ceid=MY:en',
-      kind: 'rss',
-      lang: 'EN',
-      defaultSource: 'SportsMY',
-      defaultDomain: 'news.google.com',
-      topic: 'Sports',
-    },
-    {
-      url: 'https://news.google.com/rss/search?q=makanan+viral+OR+konsert+OR+hiburan+Malaysia&hl=ms-MY&gl=MY&ceid=MY:ms',
+      url: 'https://news.google.com/rss/search?q=(hiburan+OR+selebriti+OR+konsert+OR+artis+OR+filem)+Malaysia+when:1d&hl=ms-MY&gl=MY&ceid=MY:ms',
       kind: 'rss',
       lang: 'BM',
       defaultSource: 'HiburanMY',
       defaultDomain: 'news.google.com',
-      topic: 'Lifestyle',
+      topic: 'Entertainment',
+      beat: 'Entertainment',
     },
     {
-      url: 'https://news.google.com/rss/search?q=马来西亚+美食+OR+旅游+OR+羽球&hl=zh-CN&gl=MY&ceid=MY:zh-Hans',
+      url: 'https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?hl=zh-CN&gl=MY&ceid=MY:zh-Hans',
       kind: 'rss',
       lang: 'ZH',
-      defaultSource: 'LifestyleZH',
+      defaultSource: 'EntertainmentZH',
       defaultDomain: 'news.google.com',
-      topic: 'Culture',
+      topic: 'Entertainment',
+      beat: 'Entertainment',
+    },
+    {
+      url: 'https://news.google.com/rss/search?q=(travel+OR+tourism+OR+airline+OR+AirAsia+OR+KLIA)+Malaysia+when:1d&hl=en-MY&gl=MY&ceid=MY:en',
+      kind: 'rss',
+      lang: 'EN',
+      defaultSource: 'TravelMY',
+      defaultDomain: 'news.google.com',
+      topic: 'Travel',
+      beat: 'Travel',
+    },
+    {
+      url: 'https://news.google.com/rss/search?q=(pelancongan+OR+penerbangan+OR+KLIA+OR+AirAsia)+Malaysia+when:1d&hl=ms-MY&gl=MY&ceid=MY:ms',
+      kind: 'rss',
+      lang: 'BM',
+      defaultSource: 'PelanconganMY',
+      defaultDomain: 'news.google.com',
+      topic: 'Travel',
+      beat: 'Travel',
+    },
+    {
+      url: `https://news.google.com/rss/search?q=${encodeURIComponent('(旅游 OR 航班 OR 机场 OR 亚航) 马来西亚 when:1d')}&hl=zh-CN&gl=MY&ceid=MY:zh-Hans`,
+      kind: 'rss',
+      lang: 'ZH',
+      defaultSource: 'TravelZH',
+      defaultDomain: 'news.google.com',
+      topic: 'Travel',
+      beat: 'Travel',
     },
   ],
 ];
@@ -332,10 +489,26 @@ function normalizeSourceName(raw: string): string {
   return cleaned;
 }
 
+function isForeignNonMalaysianText(text: string): boolean {
+  // Reject non-Malaysian scripts (Burmese, Thai, Cyrillic, Arabic, Devanagari, Hangul, Vietnamese)
+  if (
+    /[\u1000-\u109F\u0E00-\u0E7F\u0400-\u04FF\u0600-\u06FF\u0900-\u097F\uAC00-\uD7AF\u1EA0-\u1EF9]/.test(
+      text
+    )
+  ) {
+    return true;
+  }
+  // Reject Turkish-specific (ğ, ş, ı, İ, ç) and Spanish/Portuguese-specific (ã, õ, ñ, ¿, ¡) characters
+  if (/[ğşçıİĞŞãõñ¿¡]/.test(text)) {
+    return true;
+  }
+  return false;
+}
+
 function detectLanguageHeuristic(
   text: string,
   fallback: LangCode,
-  source = ''
+  _source = ''
 ): LangCode {
   if (/[\u4e00-\u9fff]/.test(text)) {
     return 'ZH';
@@ -344,24 +517,18 @@ function detectLanguageHeuristic(
   const lower = ` ${text.toLowerCase()} `;
   const bmMatches =
     lower.match(
-      /\b(dan|yang|untuk|dalam|kepada|dengan|pada|tidak|akan|sudah|kerana|oleh|selepas|berita|polis|kata|katanya|didakwa|dijangka|kerajaan|negeri|bukan|juga|ini|itu|bulan|tahun|bilion|juta|lelaki|wanita|kes|mahkamah|menteri|jawatan|isu|semasa|tular|hiburan|negara|hujung|mengenai|teguran|rasuah|pihak|berkata|diminta|menurut|mohon|buru|ahli|kumpulan|terancang|seramai|ditahan|mangsa|kemalangan|esok|kini|beliau|tiba|suspek|utama|dadah|seorang|remaja|kanak|ketika|selepas|sebelum|antara|terhadap|masih|berlaku|membuat|laporan|siasatan|dakwa|hukuman|bicara|pecah|amanah|pegawai|kanan|persekutuan|dengar|cabaran|perlembagaan|tangguh|terbakar|lebuhraya|penumpang|dipercayai|pitam|jatuh|landasan|lantik|teliti|cadangan|pekerja|kategori|penerima|gaji|sasar|pelaburan|tambahan|tawar|menjelang|peratus|rakyat|mula|di|ke)\b/g
+      /\b(dan|yang|untuk|dalam|kepada|dengan|pada|tidak|akan|sudah|telah|sedang|kerana|oleh|selepas|sebelum|semasa|berita|polis|kata|katanya|berkata|mengatakan|didakwa|mendakwa|dijangka|kerajaan|negeri|bukan|juga|ini|itu|bulan|tahun|bilion|juta|lelaki|wanita|kes|mahkamah|menteri|jawatan|isu|tular|hiburan|negara|mengenai|teguran|rasuah|pihak|diminta|menurut|mohon|buru|ahli|kumpulan|terancang|seramai|ditahan|menahan|tahan|mangsa|kemalangan|esok|kini|beliau|tiba|suspek|utama|dadah|seorang|remaja|kanak|ketika|antara|terhadap|masih|berlaku|membuat|laporan|siasatan|menyiasat|dakwa|hukuman|bicara|pecah|amanah|pegawai|kanan|persekutuan|dengar|didengar|cabaran|perlembagaan|tangguh|terbakar|lebuhraya|penumpang|dipercayai|pitam|jatuh|landasan|lantik|teliti|cadangan|pekerja|kategori|penerima|gaji|sasar|pelaburan|tambahan|tawar|menjelang|peratus|rakyat|mula|di|ke|kalau|saya|aku|kami|kita|awak|kamu|mereka|daripada|lebih|hebat|menang|kalah|boleh|mahu|nak|kena|tahu|buat|jadi|macam|memang|tapi|tetapi|sebab|belum|pernah|lagi|sahaja|pula|pun|sangat|ramai|orang|bakal|kongsi|pentas|bersama|waris|seni|keluarga|bola|sepak|makin|hilang|tubuh|jawatankuasa|berhubung|kematian|lawatan|perluas|rangkaian|perkhidmatan|bekerjasama|dibawa|pulang|direman|syarikat|emas|panggil|pengurusan|tertinggi|guna|pelaku|jenayah|seksual|membina|bakat|menghubungkan|ilmu|masa|depan|ekonomi|konsert|penonton|misteri|kampung|teater|gabungkan|serta|bagi|perlu|hendak|supaya|hingga|sehingga|walaupun|apabila|bahawa|berjaya|gagal|pemandu|kenderaan|jalan|raya|bandar|daerah|kawasan|pusat|hospital|pesakit|pendakwaan|saksi|tertuduh|pesalah|harga|jualan|pelancong|pelancongan|filem|lagu|artis|perkukuh|daya|saing|menyeluruh|penting|kecairan|pasaran|modal|mencukupi|menyokong|rujuk|persoalan|perlembagaan|syaitan|hidup|waspada|ingatkan|berwaspada|utara|tipu|saman|bayar|naik|turun|lulus|tolak|minta|desak|gesa|dedah|bongkar|terima|beri|ambil|hantar|keluar|masuk|cari|jumpa|maut|cedera|parah|bantu|buka|tutup|tukar|ganti|pilih|undi|jual|beli|cukai|bantuan|kilang|kedai|pasar|sekolah|pelajar|doktor|hakim|peguam|penjara|denda|bunuh|rompak|samun|curi|bakar|banjir|jerebu|hujan|semalam|hari|minggu|pagi|petang|malam|baharu|cepat|lambat|tiada|tak|terus|segera|akibat|punca|tindakan|keputusan|kenyataan|amaran|kejadian|insiden|warganet|penduduk|anak|ibu|bapa|ketua|pemimpin|pengarah|pengerusi|timbalan|anggota|kakitangan|majikan|pengguna|peniaga|pelanggan|perdana|menteri)\b/g
     )?.length ?? 0;
 
   const enMatches =
     lower.match(
-      /\b(the|and|for|with|from|that|this|after|against|says|amid|over|new|alleged|named|report|minister|police|government|expects|profit|year|next|lodges|considering|during|facing|sharp|drop|charged|arrested|found|killed|injured|court|probe|claim|trial|struggle|reach|trapped|projected|gains|momentum|extends|hours)\b/g
+      /\b(the|is|are|was|were|has|have|had|will|would|could|should|in|on|at|to|of|by|as|into|and|for|with|from|that|this|after|against|says|say|said|amid|over|new|alleged|named|report|reports|minister|police|government|expects|profit|year|next|lodges|considering|during|facing|sharp|drop|charged|arrested|found|killed|injured|court|probe|claim|trial|struggle|reach|trapped|projected|gains|momentum|extends|hours|urges|warns|calls|opens|launches|reveals|announces|shows|finds|makes|gets|takes|gives|hits|wins|loses|plans|seeks|faces|eyes|backs|vows|slams|probes|seizes|nabs|breaks|shares|invests|signs|targets|raises|drops|despite|expected|under|between|about|regarding)\b/g
     )?.length ?? 0;
 
   if (bmMatches >= 2 && bmMatches >= enMatches) {
     return 'BM';
   }
-  if (
-    bmMatches >= 1 &&
-    enMatches === 0 &&
-    /\b(sinar|berita harian|harian metro|kosmo|utusan|awani|amanz|siakap|majoriti|mstar|getaran|malaysiagazette|buletin tv3|dagangnews)\b/i.test(
-      source
-    )
-  ) {
+  if (bmMatches >= 1 && enMatches === 0) {
     return 'BM';
   }
   if (enMatches >= 1 || fallback === 'ZH') {
@@ -370,19 +537,82 @@ function detectLanguageHeuristic(
   return fallback;
 }
 
+function classifyBeatHeuristic(
+  text: string,
+  fallback: BeatCategory
+): BeatCategory {
+  const lower = ` ${text.toLowerCase()} `;
+  if (
+    /(\bpolice\b|\bpolis\b|\barrest|\bditahan\b|\bcourt\b|\bmahkamah\b|\bcrime\b|\bjenayah\b|\bmurder\b|\bbunuh\b|\bfraud\b|\bscam\b|\bdrug\b|\bdadah\b|\brape\b|\brobbery\b|\bsamun\b|\bcharged\b|\bdidakwa\b|\binvestigat|\bsiasat|\bsuspect\b|\bsuspek\b|\bmacc\b|\bsprm\b|警方|逮捕|法庭|罪案|诈骗)/i.test(
+      lower
+    )
+  ) {
+    return 'Crime';
+  }
+  if (
+    /(\bparliament\b|\bparlimen\b|\bminister\b|\bmenteri\b|\bcabinet\b|\bkabinet\b|\bpm\b|\banwar\b|\bumno\b|\bpas\b|\bdap\b|\bpkr\b|\bmadani\b|\belection\b|\bpilihan raya\b|\bpolitic|\bpolitik\b|\bpolicy\b|\bdasar\b|\bgovernment\b|\bkerajaan\b|国会|部长|首相|政治|政府)/i.test(
+      lower
+    )
+  ) {
+    return 'Politics';
+  }
+  if (
+    /(\btravel\b|\btourism\b|\bpelancongan\b|\bflight\b|\bpenerbangan\b|\bairline|\bairasia\b|\bmalaysia airlines\b|\bklia\b|\bairport\b|\bhotel\b|\bresort\b|\bvisa\b|\bcuti\b|\bholiday\b|\blangkawi\b|旅游|航班|机场|签证|酒店)/i.test(
+      lower
+    )
+  ) {
+    return 'Travel';
+  }
+  if (
+    /(\beconomy\b|\bekonomi\b|\bringgit\b|\bbank negara\b|\bbnm\b|\bbursa\b|\binflation\b|\bgdp\b|\btrade\b|\btariff|\binvestment\b|\bpelaburan\b|\btax\b|\bcukai\b|\bsubsid|\bprice\b|\bharga\b|\bsalary\b|\bgaji\b|经济|令吉|股市|通胀|投资|贸易)/i.test(
+      lower
+    )
+  ) {
+    return 'Economy';
+  }
+  if (
+    /(\btech\b|\bteknologi\b|\bai\b|\bapple\b|\biphone\b|\bsamsung\b|\belectric vehicle\b|\bev\b|\b5g\b|\btelco\b|\bcyber|\bapp\b|\bsoftware\b|\bdigital\b|\bsemiconductor\b|\bdata centre\b|科技|人工智能|电动车|芯片|数据中心)/i.test(
+      lower
+    )
+  ) {
+    return 'Tech';
+  }
+  if (
+    /(\bentertainment\b|\bhiburan\b|\bconcert\b|\bkonsert\b|\bcelebrity\b|\bselebriti\b|\bartist\b|\bartis\b|\bmovie\b|\bfilm\b|\bfilem\b|\bnetflix\b|\bmusic\b|\bsinger\b|\bpenyanyi\b|\bbts\b|\bk-pop\b|\bviral\b|\btular\b|\bdrama\b|娱乐|演唱会|艺人|电影|明星)/i.test(
+      lower
+    )
+  ) {
+    return 'Entertainment';
+  }
+  return fallback;
+}
+
+function isWithinLast24Hours(pubDateMs: number, nowMs: number = Date.now()): boolean {
+  if (!Number.isFinite(pubDateMs) || pubDateMs <= 0) return false;
+  return pubDateMs >= nowMs - MAX_ARTICLE_AGE_MS && pubDateMs <= nowMs + 30 * 60 * 1000;
+}
+
 function parseStandardRss(xml: string, spec: FeedSourceSpec): RawParsedArticle[] {
   const items: RawParsedArticle[] = [];
   const itemMatches = xml.match(/<item\b[\s\S]*?<\/item>/gi) ?? [];
+  const nowMs = Date.now();
 
   for (const itemXml of itemMatches.slice(0, 18)) {
     let rawTitle = stripTags(extractTag(itemXml, 'title'));
     if (!rawTitle) continue;
+    // Skip unrelated non-Malaysian foreign-script or Turkish/Portuguese/Spanish articles
+    if (isForeignNonMalaysianText(rawTitle)) {
+      continue;
+    }
 
     const sourceTag = stripTags(extractTag(itemXml, 'source'));
     const sourceUrlAttr = extractTagAttr(itemXml, 'source', 'url');
     const link = stripTags(extractTag(itemXml, 'link'));
     const pubDateStr = stripTags(extractTag(itemXml, 'pubDate'));
     const rawDescHtml = decodeHtmlEntities(extractTag(itemXml, 'description'));
+
+    const pubDateMs = pubDateStr ? Date.parse(pubDateStr) : 0;
+    if (!isWithinLast24Hours(pubDateMs, nowMs)) continue;
 
     let source = sourceTag || spec.defaultSource;
     // Google News titles often end with " - Publication Name"
@@ -431,25 +661,39 @@ function parseStandardRss(xml: string, spec: FeedSourceSpec): RawParsedArticle[]
       }
     }
 
-    const pubDateMs = pubDateStr ? Date.parse(pubDateStr) : Date.now();
     const detectedLang = detectLanguageHeuristic(
       `${rawTitle} ${cleanSnippet}`,
       spec.lang,
       source
     );
+    const resolvedBeat = spec.autoClassifyBeat
+      ? classifyBeatHeuristic(`${rawTitle} ${cleanSnippet}`, spec.beat)
+      : spec.beat;
+
+    const normalizedSource = normalizeSourceName(source);
+    const extractedDomain = extractDomain(sourceUrlAttr || link, spec.defaultDomain);
+    const combinedText = `${rawTitle} ${cleanSnippet}`;
+    const isThreadsSignal =
+      normalizedSource.toLowerCase().includes('threads') ||
+      extractedDomain.toLowerCase().includes('threads.') ||
+      /\bon threads\b|\bdi threads\b|\bthreads\b[\s\S]{0,40}\b(viral|tular|netizen|debate|spark|kecoh|trending)\b|\b(viral|tular|netizen)\b[\s\S]{0,40}\bthreads\b/i.test(
+        combinedText
+      );
 
     items.push({
       title: rawTitle,
       snippet: cleanSnippet,
       relatedAngles,
-      source: normalizeSourceName(source),
-      sourceDomain: extractDomain(sourceUrlAttr || link, spec.defaultDomain),
+      source: normalizedSource,
+      sourceDomain: extractedDomain,
       sourceUrl: link || sourceUrlAttr,
       lang: detectedLang,
-      pubDateMs: Number.isFinite(pubDateMs) ? pubDateMs : Date.now(),
+      pubDateMs,
       time: formatRelativeTime(pubDateMs),
       publishedTimestamp: formatMytTimestamp(pubDateMs),
       trendTopic: spec.topic,
+      beat: resolvedBeat,
+      engagement: isThreadsSignal ? { platform: 'Threads' } : undefined,
     });
   }
 
@@ -459,12 +703,14 @@ function parseStandardRss(xml: string, spec: FeedSourceSpec): RawParsedArticle[]
 function parseTrendsRss(xml: string, spec: FeedSourceSpec): RawParsedArticle[] {
   const items: RawParsedArticle[] = [];
   const itemMatches = xml.match(/<item\b[\s\S]*?<\/item>/gi) ?? [];
+  const nowMs = Date.now();
 
   for (const itemXml of itemMatches.slice(0, 12)) {
     const trendKeyword = stripTags(extractTag(itemXml, 'title'));
     const traffic = stripTags(extractTag(itemXml, 'ht:approx_traffic'));
     const pubDateStr = stripTags(extractTag(itemXml, 'pubDate'));
-    const pubDateMs = pubDateStr ? Date.parse(pubDateStr) : Date.now();
+    const pubDateMs = pubDateStr ? Date.parse(pubDateStr) : 0;
+    if (!isWithinLast24Hours(pubDateMs, nowMs)) continue;
 
     const newsBlocks = itemXml.match(/<ht:news_item\b[\s\S]*?<\/ht:news_item>/gi) ?? [];
     const firstNews = newsBlocks[0];
@@ -488,8 +734,11 @@ function parseTrendsRss(xml: string, spec: FeedSourceSpec): RawParsedArticle[] {
     }
 
     const cleanTitle = newsTitle.replace(/\s*\|\s*[^|]+$/, '').trim();
-    // Skip non-Malaysian European-language sports feeds (e.g. Portuguese/Spanish) in Trends
-    if (/[ãõçêîôûáéíóúàèìòùñ]/i.test(cleanTitle)) {
+    // Skip non-Malaysian foreign-language feeds (e.g. Turkish/Portuguese/Spanish) in Trends
+    if (
+      isForeignNonMalaysianText(cleanTitle) ||
+      /[ãõçêîôûáéíóúàèìòùñ]/i.test(cleanTitle)
+    ) {
       continue;
     }
     const detectedLang = detectLanguageHeuristic(
@@ -497,9 +746,15 @@ function parseTrendsRss(xml: string, spec: FeedSourceSpec): RawParsedArticle[] {
       'EN',
       newsSource
     );
+    const resolvedBeat = spec.autoClassifyBeat
+      ? classifyBeatHeuristic(`${cleanTitle} ${newsSnippet} ${trendKeyword}`, spec.beat)
+      : spec.beat;
     const topicLabel = traffic
       ? `Trending "${trendKeyword}" (${traffic})`
       : `Trending "${trendKeyword}"`;
+
+    const approxTrafficMatch = traffic.replace(/,/g, '').match(/(\d+)/);
+    const approxTraffic = approxTrafficMatch ? Number(approxTrafficMatch[1]) : 0;
 
     items.push({
       title: cleanTitle,
@@ -509,10 +764,15 @@ function parseTrendsRss(xml: string, spec: FeedSourceSpec): RawParsedArticle[] {
       sourceDomain: extractDomain(newsUrl, spec.defaultDomain),
       sourceUrl: newsUrl,
       lang: detectedLang,
-      pubDateMs: Number.isFinite(pubDateMs) ? pubDateMs : Date.now(),
+      pubDateMs,
       time: formatRelativeTime(pubDateMs),
       publishedTimestamp: formatMytTimestamp(pubDateMs),
       trendTopic: topicLabel,
+      beat: resolvedBeat,
+      engagement:
+        approxTraffic > 0
+          ? { platform: 'Trends', approxTraffic }
+          : undefined,
     });
   }
 
@@ -555,12 +815,15 @@ async function fetchSingleFeed(spec: FeedSourceSpec): Promise<RawParsedArticle[]
 
       const posts = json.data?.children ?? [];
       const parsed: RawParsedArticle[] = [];
+      const nowMs = Date.now();
 
       for (const child of posts) {
         const d = child.data;
-        if (!d || d.stickied || !d.title) continue;
+        if (!d || d.stickied || !d.title || !d.created_utc) continue;
 
-        const pubDateMs = (d.created_utc ?? Date.now() / 1000) * 1000;
+        const pubDateMs = d.created_utc * 1000;
+        if (!isWithinLast24Hours(pubDateMs, nowMs)) continue;
+
         const snippet = d.selftext
           ? d.selftext.replace(/\s+/g, ' ').trim().slice(0, 220)
           : `Active r/malaysia community thread with ${d.score ?? 0} upvotes and ${d.num_comments ?? 0} comments.`;
@@ -568,6 +831,15 @@ async function fetchSingleFeed(spec: FeedSourceSpec): Promise<RawParsedArticle[]
         const permalink = d.permalink
           ? `https://www.reddit.com${d.permalink}`
           : d.url ?? 'https://www.reddit.com/r/malaysia/';
+
+        const resolvedBeat = spec.autoClassifyBeat
+          ? classifyBeatHeuristic(`${d.title} ${d.link_flair_text ?? ''} ${snippet}`, spec.beat)
+          : spec.beat;
+
+        const ageHours = Math.max(0.15, (nowMs - pubDateMs) / 3_600_000);
+        const commentCount = d.num_comments ?? 0;
+        const scoreCount = d.score ?? 0;
+        const repliesPerHour = commentCount / ageHours;
 
         parsed.push({
           title: d.title.trim(),
@@ -583,6 +855,13 @@ async function fetchSingleFeed(spec: FeedSourceSpec): Promise<RawParsedArticle[]
           trendTopic: d.link_flair_text
             ? `r/malaysia · ${d.link_flair_text}`
             : 'Viral Discussion',
+          beat: resolvedBeat,
+          engagement: {
+            platform: 'Reddit',
+            repliesOrComments: commentCount,
+            score: scoreCount,
+            repliesPerHour,
+          },
         });
       }
       return parsed;
@@ -604,34 +883,181 @@ function normalizeText(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, ' ').trim();
 }
 
+function buildQueryFeedSpecs(query: string, beat: BeatFilter): FeedSourceSpec[] {
+  const cleanQuery = query.trim();
+  const topicLabel = beat === 'All Beats' ? `Search: ${cleanQuery}` : beat;
+  const resolvedBeat: BeatCategory =
+    beat === 'All Beats' ? 'Politics' : beat;
+  const autoClassifyBeat = beat === 'All Beats';
+
+  return [
+    {
+      url: `https://news.google.com/rss/search?q=${encodeURIComponent(
+        `${cleanQuery} Malaysia when:1d`
+      )}&hl=en-MY&gl=MY&ceid=MY:en`,
+      kind: 'rss',
+      lang: 'EN',
+      defaultSource: 'GoogleNewsMY',
+      defaultDomain: 'news.google.com',
+      topic: topicLabel,
+      beat: resolvedBeat,
+      autoClassifyBeat,
+    },
+    {
+      url: `https://news.google.com/rss/search?q=${encodeURIComponent(
+        `${cleanQuery} Malaysia when:1d`
+      )}&hl=ms-MY&gl=MY&ceid=MY:ms`,
+      kind: 'rss',
+      lang: 'BM',
+      defaultSource: 'BeritaMY',
+      defaultDomain: 'news.google.com',
+      topic: topicLabel,
+      beat: resolvedBeat,
+      autoClassifyBeat,
+    },
+    {
+      url: `https://news.google.com/rss/search?q=${encodeURIComponent(
+        `${cleanQuery} 马来西亚 when:1d`
+      )}&hl=zh-CN&gl=MY&ceid=MY:zh-Hans`,
+      kind: 'rss',
+      lang: 'ZH',
+      defaultSource: 'ChineseWireMY',
+      defaultDomain: 'news.google.com',
+      topic: topicLabel,
+      beat: resolvedBeat,
+      autoClassifyBeat,
+    },
+  ];
+}
+
 async function fetchWaveArticles(
   waveIndex: number,
-  langFilter: LangFilter
+  langFilter: LangFilter,
+  beatFilter: BeatFilter,
+  query: string
 ): Promise<RawParsedArticle[]> {
-  const cacheKey = `${waveIndex}:${langFilter}`;
+  const nowMs = Date.now();
+  const cleanQuery = query.trim().toLowerCase();
+  const cacheKey = `${waveIndex}:${langFilter}:${beatFilter}:${cleanQuery}`;
   const cached = waveCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.items;
+  if (cached && cached.expiresAt > nowMs) {
+    return cached.items.filter((item) => isWithinLast24Hours(item.pubDateMs, nowMs));
   }
 
-  const wave = FEED_WAVES[waveIndex % FEED_WAVES.length];
-  const specs =
-    langFilter === 'All'
-      ? wave
-      : FEED_WAVES.flat().filter((spec) => spec.lang === langFilter);
+  let specs: FeedSourceSpec[];
+  if (cleanQuery) {
+    const querySpecs = buildQueryFeedSpecs(query, beatFilter);
+    specs =
+      langFilter === 'All'
+        ? querySpecs
+        : querySpecs.filter((spec) => spec.lang === langFilter);
+  } else if (beatFilter !== 'All Beats') {
+    const beatSpecs = FEED_WAVES.flat().filter(
+      (spec) => !spec.autoClassifyBeat && spec.beat === beatFilter
+    );
+    specs =
+      langFilter === 'All'
+        ? beatSpecs
+        : beatSpecs.filter((spec) => spec.lang === langFilter);
+    if (specs.length === 0) {
+      specs = buildQueryFeedSpecs(beatFilter, beatFilter).filter((spec) =>
+        langFilter === 'All' ? true : spec.lang === langFilter
+      );
+    }
+  } else {
+    const wave = FEED_WAVES[waveIndex % FEED_WAVES.length];
+    specs =
+      langFilter === 'All'
+        ? wave
+        : FEED_WAVES.flat().filter((spec) => spec.lang === langFilter);
+  }
 
   const results = await Promise.all(specs.map(fetchSingleFeed));
   const merged = results.flat();
 
-  // Deduplicate and sort newest first
+  // Deduplicate & merge similar stories (pre-translation), enforce 24-hour recency window, sort newest first
   const seen = new Set<string>();
   const deduped: RawParsedArticle[] = [];
   for (const item of merged.sort((a, b) => b.pubDateMs - a.pubDateMs)) {
+    if (!isWithinLast24Hours(item.pubDateMs, nowMs)) continue;
     if (langFilter !== 'All' && item.lang !== langFilter) continue;
+    if (beatFilter !== 'All Beats' && item.beat !== beatFilter) continue;
     const key = normalizeText(item.title);
-    if (!key || seen.has(key)) continue;
+    if (!key) continue;
+
+    if (seen.has(key)) {
+      const exactMatch = deduped.find((d) => normalizeText(d.title) === key);
+      if (exactMatch && exactMatch.source.toLowerCase() !== item.source.toLowerCase()) {
+        exactMatch.mergedSources = exactMatch.mergedSources ?? [];
+        if (
+          exactMatch.mergedSources.length < 5 &&
+          !exactMatch.mergedSources.some(
+            (m) => m.source.toLowerCase() === item.source.toLowerCase()
+          )
+        ) {
+          exactMatch.mergedSources.push({
+            source: item.source,
+            sourceDomain: item.sourceDomain,
+            sourceUrl: item.sourceUrl,
+            title: item.title,
+            lang: item.lang,
+            time: item.time,
+            snippet: item.snippet,
+          });
+        }
+      }
+      continue;
+    }
+
+    // Check similarity against already-accepted clusters
+    const similarExisting = deduped.find((d) =>
+      areStoriesSameEvent(
+        {
+          headline: item.title,
+          preview: item.snippet,
+          members: (item.mergedSources ?? []).map((m) => ({
+            headline: m.title,
+            preview: m.snippet,
+          })),
+        },
+        {
+          headline: d.title,
+          preview: d.snippet,
+          members: (d.mergedSources ?? []).map((m) => ({
+            headline: m.title,
+            preview: m.snippet,
+          })),
+        }
+      )
+    );
+    if (similarExisting) {
+      similarExisting.mergedSources = similarExisting.mergedSources ?? [];
+      if (
+        similarExisting.mergedSources.length < 5 &&
+        similarExisting.source.toLowerCase() !== item.source.toLowerCase() &&
+        !similarExisting.mergedSources.some(
+          (m) => m.source.toLowerCase() === item.source.toLowerCase()
+        )
+      ) {
+        similarExisting.mergedSources.push({
+          source: item.source,
+          sourceDomain: item.sourceDomain,
+          sourceUrl: item.sourceUrl,
+          title: item.title,
+          lang: item.lang,
+          time: item.time,
+          snippet: item.snippet,
+        });
+      }
+      if (!similarExisting.snippet && item.snippet) {
+        similarExisting.snippet = item.snippet;
+      }
+      seen.add(key);
+      continue;
+    }
+
     seen.add(key);
-    deduped.push(item);
+    deduped.push({ ...item, mergedSources: item.mergedSources ? [...item.mergedSources] : [] });
   }
 
   // If language filter is 'All', interleave EN/BM/ZH/Trends so feed feels balanced
@@ -650,10 +1076,12 @@ async function fetchWaveArticles(
     ordered = interleaved;
   }
 
-  waveCache.set(cacheKey, {
-    expiresAt: Date.now() + 90_000,
-    items: ordered,
-  });
+  if (ordered.length > 0) {
+    waveCache.set(cacheKey, {
+      expiresAt: nowMs + 90_000,
+      items: ordered,
+    });
+  }
 
   return ordered;
 }
@@ -752,6 +1180,129 @@ ${JSON.stringify(payload)}`,
 }
 
 const translationCache = new Map<string, string>();
+let ddgVqdCache: { token: string; expiresAt: number } | null = null;
+let ddgVqdInFlight: Promise<string | null> | null = null;
+let myMemoryCooldownUntil = 0;
+let googleTranslateCooldownUntil = 0;
+
+async function getDuckDuckGoVqd(forceRefresh = false): Promise<string | null> {
+  const now = Date.now();
+  if (!forceRefresh && ddgVqdCache && ddgVqdCache.expiresAt > now) {
+    return ddgVqdCache.token;
+  }
+  if (ddgVqdInFlight) return ddgVqdInFlight;
+
+  ddgVqdInFlight = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    try {
+      const res = await fetch('https://duckduckgo.com/?q=translate&ia=web', {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+        },
+        signal: controller.signal,
+      });
+      if (!res.ok) return null;
+      const html = await res.text();
+      const match =
+        html.match(/vqd=["']([^"']+)["']/) ?? html.match(/vqd=([0-9-]+)/);
+      const token = match?.[1]?.trim() || null;
+      if (token) {
+        ddgVqdCache = { token, expiresAt: Date.now() + 10 * 60_000 };
+      }
+      return token;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+      ddgVqdInFlight = null;
+    }
+  })();
+
+  return ddgVqdInFlight;
+}
+
+async function translateSingleWithDuckDuckGo(
+  text: string,
+  lang: LangCode
+): Promise<string | null> {
+  const fromCode =
+    lang === 'ZH' || /[\u4e00-\u9fff]/.test(text) ? 'zh-Hans' : 'ms';
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const vqd = await getDuckDuckGoVqd(attempt > 0);
+    if (!vqd) return null;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    try {
+      const url = `https://duckduckgo.com/translation.js?vqd=${encodeURIComponent(
+        vqd
+      )}&query=translate&from=${encodeURIComponent(fromCode)}&to=en`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+          'Content-Type': 'text/plain;charset=UTF-8',
+        },
+        body: text.slice(0, 1200),
+        signal: controller.signal,
+      });
+
+      if (res.status === 400 || res.status === 403) {
+        ddgVqdCache = null;
+        continue;
+      }
+      if (!res.ok) return null;
+
+      const data = (await res.json()) as { translated?: string };
+      const translated = data?.translated?.trim();
+      if (translated) {
+        return decodeHtmlEntities(translated);
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return null;
+}
+
+async function translateSingleWithMozhi(
+  text: string,
+  lang: LangCode
+): Promise<string | null> {
+  const fromCode =
+    lang === 'ZH' || /[\u4e00-\u9fff]/.test(text) ? 'zh' : 'ms';
+
+  for (const engine of ['duckduckgo', 'yandex'] as const) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    try {
+      const url = `https://mozhi.aryak.me/api/translate?engine=${engine}&from=${encodeURIComponent(
+        fromCode
+      )}&to=en&text=${encodeURIComponent(text.slice(0, 500))}`;
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) continue;
+      const data = (await res.json()) as { 'translated-text'?: string };
+      const translated = data?.['translated-text']?.trim();
+      if (translated) {
+        return decodeHtmlEntities(translated);
+      }
+    } catch {
+      // Try next engine
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return null;
+}
 
 function getMyMemoryLangPair(lang: LangCode, text: string): string {
   if (lang === 'ZH' || /[\u4e00-\u9fff]/.test(text)) {
@@ -764,14 +1315,19 @@ async function translateSingleWithMyMemory(
   text: string,
   langPair: string
 ): Promise<string | null> {
+  if (Date.now() < myMemoryCooldownUntil) return null;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4500);
+  const timer = setTimeout(() => controller.abort(), 4000);
 
   try {
     const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
       text.slice(0, 450)
     )}&langpair=${encodeURIComponent(langPair)}&de=editorial@says.com`;
     const res = await fetch(url, { signal: controller.signal });
+    if (res.status === 429) {
+      myMemoryCooldownUntil = Date.now() + 15 * 60_000;
+      return null;
+    }
     if (!res.ok) return null;
 
     const data = (await res.json()) as {
@@ -799,41 +1355,61 @@ async function translateToEnglish(text: string, lang: LangCode): Promise<string>
   const trimmed = text.trim();
   if (!trimmed) return '';
 
-  const cacheKey = `${lang}:${trimmed}`;
+  const effectiveLang: LangCode = /[\u4e00-\u9fff]/.test(trimmed) ? 'ZH' : lang;
+  const cacheKey = `${effectiveLang}:${trimmed}`;
   const cached = translationCache.get(cacheKey);
   if (cached) return cached;
 
-  const langPair = getMyMemoryLangPair(lang, trimmed);
+  // 1. Primary keyless translator: DuckDuckGo Translate (fast POST, no IP daily cap)
+  const ddgResult = await translateSingleWithDuckDuckGo(trimmed, effectiveLang);
+  if (ddgResult) {
+    translationCache.set(cacheKey, ddgResult);
+    return ddgResult;
+  }
+
+  // 2. Secondary fallback: Mozhi multi-engine (DuckDuckGo / Yandex)
+  const mozhiResult = await translateSingleWithMozhi(trimmed, effectiveLang);
+  if (mozhiResult) {
+    translationCache.set(cacheKey, mozhiResult);
+    return mozhiResult;
+  }
+
+  // 3. Tertiary fallback: MyMemory (skipped for 15m if rate-limited)
+  const langPair = getMyMemoryLangPair(effectiveLang, trimmed);
   const myMemoryResult = await translateSingleWithMyMemory(trimmed, langPair);
   if (myMemoryResult) {
     translationCache.set(cacheKey, myMemoryResult);
     return myMemoryResult;
   }
 
-  // Secondary fallback via translate.googleapis.com if MyMemory fails
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4000);
-  try {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=${encodeURIComponent(
-      trimmed.slice(0, 1200)
-    )}`;
-    const res = await fetch(url, { signal: controller.signal });
-    if (res.ok) {
-      const data = (await res.json()) as [Array<[string, ...unknown[]]>?, ...unknown[]];
-      const segments = Array.isArray(data?.[0]) ? data[0] : [];
-      const translated = segments
-        .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
-        .join('')
-        .trim();
-      if (translated) {
-        translationCache.set(cacheKey, translated);
-        return translated;
+  // 4. Final fallback: Google Translate gtx endpoint (skipped for 15m if 429)
+  if (Date.now() >= googleTranslateCooldownUntil) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    try {
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=${encodeURIComponent(
+        trimmed.slice(0, 1200)
+      )}`;
+      const res = await fetch(url, { signal: controller.signal });
+      if (res.status === 429) {
+        googleTranslateCooldownUntil = Date.now() + 15 * 60_000;
+      } else if (res.ok) {
+        const data = (await res.json()) as [Array<[string, ...unknown[]]>?, ...unknown[]];
+        const segments = Array.isArray(data?.[0]) ? data[0] : [];
+        const translated = segments
+          .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+          .join('')
+          .trim();
+        if (translated) {
+          translationCache.set(cacheKey, translated);
+          return translated;
+        }
       }
+    } catch {
+      // Ignore fallback error
+    } finally {
+      clearTimeout(timer);
     }
-  } catch {
-    // Ignore fallback error
-  } finally {
-    clearTimeout(timer);
   }
 
   return trimmed;
@@ -842,38 +1418,146 @@ async function translateToEnglish(text: string, lang: LangCode): Promise<string>
 function needsEnglishTranslation(text: string, lang: LangCode): boolean {
   if (!text.trim()) return false;
   if (lang !== 'EN') return true;
-  return /[\u4e00-\u9fff]/.test(text);
+  if (/[\u4e00-\u9fff]/.test(text)) return true;
+  return detectLanguageHeuristic(text, 'EN') !== 'EN';
+}
+
+function matchesExcludedHeadline(
+  headline: string,
+  excludeSet: Set<string>,
+  excludeList: string[]
+): boolean {
+  const norm = normalizeText(headline);
+  if (!norm) return true;
+  if (excludeSet.has(norm)) return true;
+  return excludeList.some((ex) => areHeadlinesSameStory(headline, ex));
+}
+
+function mergeRawIntoCandidate(
+  target: RawParsedArticle,
+  incoming: RawParsedArticle
+) {
+  target.mergedSources = target.mergedSources ?? [];
+  const toMerge = [
+    {
+      source: incoming.source,
+      sourceDomain: incoming.sourceDomain,
+      sourceUrl: incoming.sourceUrl,
+      title: incoming.title,
+      lang: incoming.lang,
+      time: incoming.time,
+      snippet: incoming.snippet,
+      engagement: incoming.engagement,
+    },
+    ...(incoming.mergedSources ?? []),
+  ];
+  for (const m of toMerge) {
+    if (target.mergedSources.length >= 5) break;
+    if (
+      target.source.toLowerCase() !== m.source.toLowerCase() &&
+      !target.mergedSources.some(
+        (existing) => existing.source.toLowerCase() === m.source.toLowerCase()
+      )
+    ) {
+      target.mergedSources.push(m);
+    }
+  }
+  if (!target.engagement && incoming.engagement) {
+    target.engagement = incoming.engagement;
+  }
+  if (!target.snippet && incoming.snippet) {
+    target.snippet = incoming.snippet;
+  }
 }
 
 async function getEndlessNewsPage(params: {
   lang: LangFilter;
+  beat: BeatFilter;
+  query: string;
   page: number;
   excludeHeadlines: string[];
 }): Promise<{ stories: NormalizedWireStory[]; hasMore: boolean }> {
   const PAGE_SIZE = 6;
-  const excludeSet = new Set(params.excludeHeadlines.map(normalizeText));
+  const CANDIDATE_POOL = 22;
+  const excludeList = params.excludeHeadlines
+    .map((h) => h.trim())
+    .filter((h) => h.length > 0);
+  const excludeSet = new Set(excludeList.map(normalizeText));
 
-  const waveToTryStart = params.page % FEED_WAVES.length;
   const collected: RawParsedArticle[] = [];
   const localSeen = new Set<string>();
 
-  // Walk through waves starting at page % FEED_WAVES.length to always find unseen live stories
-  for (let offset = 0; offset < FEED_WAVES.length; offset++) {
-    const waveIndex = (waveToTryStart + offset) % FEED_WAVES.length;
-    const waveItems = await fetchWaveArticles(waveIndex, params.lang);
+  const pushOrMergeCandidate = (item: RawParsedArticle) => {
+    const key = normalizeText(item.title);
+    if (!key || localSeen.has(key)) return;
+    if (matchesExcludedHeadline(item.title, excludeSet, excludeList)) return;
 
-    for (const item of waveItems) {
-      const key = normalizeText(item.title);
-      if (excludeSet.has(key) || localSeen.has(key)) continue;
+    const existing = collected.find((c) =>
+      areStoriesSameEvent(
+        {
+          headline: item.title,
+          preview: item.snippet,
+          members: (item.mergedSources ?? []).map((m) => ({
+            headline: m.title,
+            preview: m.snippet,
+          })),
+        },
+        {
+          headline: c.title,
+          preview: c.snippet,
+          members: (c.mergedSources ?? []).map((m) => ({
+            headline: m.title,
+            preview: m.snippet,
+          })),
+        }
+      )
+    );
+    if (existing) {
+      mergeRawIntoCandidate(existing, item);
       localSeen.add(key);
-      collected.push(item);
-      if (collected.length >= PAGE_SIZE) break;
+      return;
     }
 
-    if (collected.length >= PAGE_SIZE) break;
+    localSeen.add(key);
+    collected.push({
+      ...item,
+      mergedSources: item.mergedSources ? [...item.mergedSources] : [],
+    });
+  };
+
+  if (params.query.trim() || params.beat !== 'All Beats') {
+    const items = await fetchWaveArticles(
+      0,
+      params.lang,
+      params.beat,
+      params.query
+    );
+    for (const item of items) {
+      pushOrMergeCandidate(item);
+      if (collected.length >= CANDIDATE_POOL) break;
+    }
+  } else {
+    const waveToTryStart = params.page % FEED_WAVES.length;
+    // Walk through waves starting at page % FEED_WAVES.length to always find unseen live stories
+    for (let offset = 0; offset < FEED_WAVES.length; offset++) {
+      const waveIndex = (waveToTryStart + offset) % FEED_WAVES.length;
+      const waveItems = await fetchWaveArticles(
+        waveIndex,
+        params.lang,
+        'All Beats',
+        ''
+      );
+
+      for (const item of waveItems) {
+        pushOrMergeCandidate(item);
+        if (collected.length >= CANDIDATE_POOL) break;
+      }
+
+      if (collected.length >= CANDIDATE_POOL) break;
+    }
   }
 
-  const batch = collected.slice(0, PAGE_SIZE);
+  const batch = collected.slice(0, CANDIDATE_POOL);
   const enrichedMap = await enrichWithGemini(batch);
 
   // Translate any items not already translated by Gemini so All News is 100% English
@@ -889,41 +1573,17 @@ async function getEndlessNewsPage(params: {
       const shouldTranslateSecondary =
         Boolean(secondaryText) && needsEnglishTranslation(secondaryText, item.lang);
 
-      // Combine title + secondary text with newline into 1 single call when short enough
-      let headlineEn = item.title;
-      let secondaryEn = secondaryText;
-
-      if (
-        shouldTranslateTitle &&
-        shouldTranslateSecondary &&
-        item.title.length + secondaryText.length + 1 <= 430
-      ) {
-        const joined = `${item.title}\n${secondaryText}`;
-        const translatedJoined = await translateToEnglish(joined, item.lang);
-        const parts = translatedJoined.split(/\n+/);
-        if (parts.length >= 2) {
-          headlineEn = parts[0].trim();
-          secondaryEn = parts.slice(1).join(' ').trim();
-        } else {
-          headlineEn = translatedJoined;
-          secondaryEn = await translateToEnglish(secondaryText, item.lang);
-        }
-      } else {
-        const [tEn, sEn] = await Promise.all([
-          shouldTranslateTitle
-            ? translateToEnglish(item.title, item.lang)
-            : Promise.resolve(item.title),
-          shouldTranslateSecondary
-            ? translateToEnglish(secondaryText, item.lang)
-            : Promise.resolve(secondaryText),
-        ]);
-        headlineEn = tEn;
-        secondaryEn = sEn;
-      }
-
-      const topicEn = /[\u4e00-\u9fff]/.test(item.trendTopic)
-        ? await translateToEnglish(item.trendTopic, 'ZH')
-        : item.trendTopic;
+      const [headlineEn, secondaryEn, topicEn] = await Promise.all([
+        shouldTranslateTitle
+          ? translateToEnglish(item.title, item.lang)
+          : Promise.resolve(item.title),
+        shouldTranslateSecondary
+          ? translateToEnglish(secondaryText, item.lang)
+          : Promise.resolve(secondaryText),
+        /[\u4e00-\u9fff]/.test(item.trendTopic)
+          ? translateToEnglish(item.trendTopic, 'ZH')
+          : Promise.resolve(item.trendTopic),
+      ]);
 
       return {
         headlineEn,
@@ -934,9 +1594,17 @@ async function getEndlessNewsPage(params: {
     })
   );
 
-  const baseId = Date.now() * 100;
+  interface TranslatedCandidate {
+    item: RawParsedArticle;
+    headline: string;
+    preview: string;
+    topicEn: string;
+    bullets: [string, string, string];
+    langLabel: string;
+    originalExcerpt: string[];
+  }
 
-  const stories: NormalizedWireStory[] = batch.map((item, idx) => {
+  const translatedCandidates: TranslatedCandidate[] = batch.map((item, idx) => {
     const aiItem = enrichedMap.get(idx);
     const fb = translatedFallbacks[idx];
 
@@ -972,30 +1640,237 @@ async function getEndlessNewsPage(params: {
         : [`Published by ${item.source} (${item.publishedTimestamp}).`];
 
     return {
-      id: baseId + idx + 1,
+      item,
       headline,
       preview,
-      source: item.source,
-      sourceDomain: item.sourceDomain,
-      sourceUrl: item.sourceUrl,
-      lang: item.lang,
-      langLabel,
-      time: item.time,
-      trendTopic: topicEn,
-      claimedBy: null,
-      claimedAt: null,
+      topicEn,
       bullets,
-      originalHeadline: item.title,
+      langLabel,
       originalExcerpt,
-      publishedTimestamp: item.publishedTimestamp,
     };
   });
+
+  // Post-translation semantic clustering (catches EN/BM/ZH cross-language duplicates too)
+  interface StoryCluster {
+    primary: TranslatedCandidate;
+    clusterSources: ClusterSourceItem[];
+    extraExcerpts: string[];
+  }
+
+  const clusters: StoryCluster[] = [];
+
+  const appendClusterSource = (
+    list: ClusterSourceItem[],
+    candidate: ClusterSourceItem
+  ) => {
+    if (list.length >= 6) return;
+    const exists = list.some(
+      (s) =>
+        s.source.toLowerCase() === candidate.source.toLowerCase() &&
+        normalizeClusterHeadline(s.headline) ===
+          normalizeClusterHeadline(candidate.headline)
+    );
+    if (!exists) {
+      list.push(candidate);
+    }
+  };
+
+  for (const cand of translatedCandidates) {
+    if (matchesExcludedHeadline(cand.headline, excludeSet, excludeList)) {
+      continue;
+    }
+
+    const candComparable = {
+      headline: cand.headline,
+      preview: cand.item.snippet || cand.preview,
+      originalHeadline: cand.item.title,
+      members: (cand.item.mergedSources ?? []).map((m) => ({
+        headline: m.title,
+        preview: m.snippet,
+      })),
+    };
+
+    const matchingCluster = clusters.find((cluster) =>
+      areStoriesSameEvent(candComparable, {
+        headline: cluster.primary.headline,
+        preview: cluster.primary.item.snippet || cluster.primary.preview,
+        originalHeadline: cluster.primary.item.title,
+        members: cluster.clusterSources.map((s) => ({ headline: s.headline })),
+      })
+    );
+
+    const candSources: ClusterSourceItem[] = [
+      {
+        source: cand.item.source,
+        sourceDomain: cand.item.sourceDomain,
+        sourceUrl: cand.item.sourceUrl,
+        headline: cand.headline,
+        lang: cand.item.lang,
+        time: cand.item.time,
+      },
+      ...(cand.item.mergedSources ?? []).map((m) => ({
+        source: m.source,
+        sourceDomain: m.sourceDomain,
+        sourceUrl: m.sourceUrl,
+        headline: m.title,
+        lang: m.lang,
+        time: m.time,
+      })),
+    ];
+
+    if (matchingCluster) {
+      // Promote EN candidate over non-EN primary if primary was translated and EN is available
+      if (
+        cand.item.lang === 'EN' &&
+        matchingCluster.primary.item.lang !== 'EN'
+      ) {
+        const oldPrimary = matchingCluster.primary;
+        matchingCluster.primary = cand;
+        matchingCluster.extraExcerpts.unshift(
+          `${oldPrimary.item.source}: ${oldPrimary.item.title}`
+        );
+      } else if (
+        cand.item.source.toLowerCase() !==
+        matchingCluster.primary.item.source.toLowerCase()
+      ) {
+        matchingCluster.extraExcerpts.push(
+          `${cand.item.source}: ${cand.headline}`
+        );
+      }
+
+      for (const s of candSources) {
+        appendClusterSource(matchingCluster.clusterSources, s);
+      }
+      continue;
+    }
+
+    const initialSources: ClusterSourceItem[] = [];
+    for (const s of candSources) {
+      appendClusterSource(initialSources, s);
+    }
+    const extraExcerpts = (cand.item.mergedSources ?? []).map(
+      (m) => `${m.source}: ${m.title}`
+    );
+
+    clusters.push({
+      primary: cand,
+      clusterSources: initialSources,
+      extraExcerpts,
+    });
+  }
+
+  const baseId = Date.now() * 100;
+
+  const scoredClusters = clusters.map((cluster) => {
+    const p = cluster.primary;
+    const clusterEngagement =
+      p.item.engagement ??
+      (p.item.mergedSources ?? []).find((m) => Boolean(m.engagement))?.engagement;
+
+    const velocity = assessStoryVelocity({
+      source: p.item.source,
+      sourceDomain: p.item.sourceDomain,
+      lang: p.item.lang,
+      pubDateMs: p.item.pubDateMs,
+      trendTopic: p.topicEn,
+      clusterSources: cluster.clusterSources,
+      engagement: clusterEngagement,
+    });
+
+    return { cluster, velocity };
+  });
+
+  // Surface up to 3 genuine heating-up clusters in this batch so fast-moving
+  // stories (cross-language crossovers, Trends/Reddit/Threads spikes) aren't buried
+  const heatingBucket = scoredClusters
+    .filter((entry) => entry.velocity.isHeatingUp)
+    .sort((a, b) => b.velocity.velocityScore - a.velocity.velocityScore);
+  const normalBucket = scoredClusters.filter(
+    (entry) => !entry.velocity.isHeatingUp
+  );
+
+  const promotedHeating = heatingBucket.slice(0, 3);
+  const remainingHeating = heatingBucket.slice(3);
+  const orderedClusters = [
+    ...promotedHeating,
+    ...normalBucket,
+    ...remainingHeating,
+  ].slice(0, PAGE_SIZE);
+
+  // Ensure secondary clusterSources headlines (merged pre-translation) are also translated to English
+  await Promise.all(
+    orderedClusters.flatMap(({ cluster }) =>
+      cluster.clusterSources.map(async (src) => {
+        if (needsEnglishTranslation(src.headline, src.lang)) {
+          src.headline = await translateToEnglish(src.headline, src.lang);
+        }
+      })
+    )
+  );
+
+  const stories: NormalizedWireStory[] = orderedClusters.map(
+    ({ cluster, velocity }, idx) => {
+      const p = cluster.primary;
+      const otherSourceNames = cluster.clusterSources
+        .slice(1, 4)
+        .map((s) => s.source);
+
+      const bullets: [string, string, string] = [
+        p.bullets[0],
+        p.bullets[1],
+        otherSourceNames.length > 0
+          ? `Also covered by ${otherSourceNames.join(', ')} (${cluster.clusterSources.length} total outlets in this cluster).`
+          : p.bullets[2],
+      ];
+
+      const mergedExcerpt = [...p.originalExcerpt];
+      for (const extra of cluster.extraExcerpts) {
+        if (mergedExcerpt.length >= 6) break;
+        if (!mergedExcerpt.includes(extra)) {
+          mergedExcerpt.push(extra);
+        }
+      }
+
+      return {
+        id: baseId + idx + 1,
+        headline: p.headline,
+        preview: p.preview,
+        source: p.item.source,
+        sourceDomain: p.item.sourceDomain,
+        sourceUrl: p.item.sourceUrl,
+        lang: p.item.lang,
+        langLabel: p.langLabel,
+        time: p.item.time,
+        trendTopic: p.topicEn,
+        beat: p.item.beat,
+        clusterSources: cluster.clusterSources,
+        isHeatingUp: velocity.isHeatingUp ? true : undefined,
+        velocityReason: velocity.velocityReason,
+        claimedBy: null,
+        claimedAt: null,
+        bullets,
+        originalHeadline: p.item.title,
+        originalExcerpt: mergedExcerpt.slice(0, 6),
+        publishedTimestamp: p.item.publishedTimestamp,
+      };
+    }
+  );
 
   return {
     stories,
     hasMore: stories.length > 0,
   };
 }
+
+const VALID_BEATS = new Set<BeatFilter>([
+  'All Beats',
+  'Travel',
+  'Tech',
+  'Economy',
+  'Entertainment',
+  'Crime',
+  'Politics',
+]);
 
 async function startServer() {
   const app = express();
@@ -1005,6 +1880,8 @@ async function startServer() {
     try {
       const body = (req.body ?? {}) as {
         lang?: unknown;
+        beat?: unknown;
+        query?: unknown;
         page?: unknown;
         excludeHeadlines?: unknown;
       };
@@ -1012,6 +1889,14 @@ async function startServer() {
       const langRaw = typeof body.lang === 'string' ? body.lang : 'All';
       const lang: LangFilter =
         langRaw === 'EN' || langRaw === 'BM' || langRaw === 'ZH' ? langRaw : 'All';
+
+      const beatRaw = typeof body.beat === 'string' ? body.beat : 'All Beats';
+      const beat: BeatFilter = VALID_BEATS.has(beatRaw as BeatFilter)
+        ? (beatRaw as BeatFilter)
+        : 'All Beats';
+
+      const query =
+        typeof body.query === 'string' ? body.query.trim().slice(0, 120) : '';
 
       const page =
         typeof body.page === 'number' && Number.isFinite(body.page) && body.page >= 0
@@ -1026,11 +1911,18 @@ async function startServer() {
 
       const result = await getEndlessNewsPage({
         lang,
+        beat,
+        query,
         page,
         excludeHeadlines,
       });
 
-      if (result.stories.length === 0 && page === 0) {
+      if (
+        result.stories.length === 0 &&
+        page === 0 &&
+        !query &&
+        beat === 'All Beats'
+      ) {
         res.status(502).json({
           error:
             'Unable to reach live Malaysian news feeds right now. Please try again.',

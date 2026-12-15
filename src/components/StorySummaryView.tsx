@@ -1,27 +1,24 @@
 import { ArrowLeft, ExternalLink, FileText } from 'lucide-react';
-import type { Story, WriterName } from '../types/story';
+import type { Story } from '../types/story';
+import { HeatingUpBadge } from './HeatingUpBadge';
 import { LangTag } from './LangTag';
 import { WriterBadge } from './WriterBadge';
 
 interface StorySummaryViewProps {
   story: Story;
-  activeWriter: WriterName;
   onBack: () => void;
-  onClaim: (storyId: number) => void;
+  onRequestClaim: (story: Story) => void;
   onUnclaim: (storyId: number) => void;
   onOpenOriginalSource: (story: Story) => void;
 }
 
 export function StorySummaryView({
   story,
-  activeWriter,
   onBack,
-  onClaim,
+  onRequestClaim,
   onUnclaim,
   onOpenOriginalSource,
 }: StorySummaryViewProps) {
-  const isClaimedByActive = story.claimedBy === activeWriter;
-
   return (
     <section aria-labelledby="summary-headline" className="space-y-6">
       <div>
@@ -45,6 +42,9 @@ export function StorySummaryView({
             <span className="text-[12px] leading-[16px] font-medium text-on-surface-variant tabular-nums">
               {story.time}
             </span>
+            {story.isHeatingUp && (
+              <HeatingUpBadge reason={story.velocityReason} />
+            )}
           </div>
 
           <h1
@@ -88,6 +88,50 @@ export function StorySummaryView({
           </button>
         </div>
 
+        {story.clusterSources && story.clusterSources.length > 1 && (
+          <div className="bg-surface-container-low border border-outline-variant rounded-xl p-4 space-y-2.5">
+            <span className="block text-[11px] leading-[14px] font-semibold tracking-[0.02em] text-on-surface-variant uppercase tabular-nums">
+              Sources in This Cluster ({story.clusterSources.length})
+            </span>
+            <ul className="divide-y divide-outline-variant/60">
+              {story.clusterSources.map((src, idx) => (
+                <li
+                  key={`${src.source}-${idx}`}
+                  className="py-2 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[12px] leading-[16px]">
+                      <span className="font-semibold text-on-surface">{src.source}</span>
+                      <span aria-hidden="true" className="text-outline-variant">
+                        •
+                      </span>
+                      <span className="text-on-surface-variant">{src.lang}</span>
+                      <span aria-hidden="true" className="text-outline-variant">
+                        •
+                      </span>
+                      <span className="text-on-surface-variant tabular-nums">{src.time}</span>
+                    </div>
+                    <p className="text-[13px] leading-[18px] text-on-surface-variant truncate">
+                      {src.headline}
+                    </p>
+                  </div>
+                  {src.sourceUrl && (
+                    <a
+                      href={src.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[12px] leading-[16px] font-medium text-secondary hover:underline whitespace-nowrap shrink-0 self-start sm:self-center"
+                    >
+                      <span>Read</span>
+                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {/* Action Footer */}
         {!story.claimedBy ? (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-6 border-t border-outline-variant">
@@ -97,26 +141,10 @@ export function StorySummaryView({
             </div>
             <button
               type="button"
-              onClick={() => onClaim(story.id)}
+              onClick={() => onRequestClaim(story)}
               className="px-4 py-2 rounded-xl bg-primary-container text-on-primary text-[14px] leading-[20px] font-medium hover:opacity-90 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
             >
               Claim Story
-            </button>
-          </div>
-        ) : isClaimedByActive ? (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-6 border-t border-outline-variant">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <WriterBadge writer={story.claimedBy} />
-              <span className="text-[13px] leading-[20px] text-on-surface-variant tabular-nums">
-                Claimed {story.claimedAt}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => onUnclaim(story.id)}
-              className="px-4 py-2 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface text-[14px] leading-[20px] font-medium hover:bg-surface-container-low active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
-            >
-              Unclaim Story
             </button>
           </div>
         ) : (
@@ -130,6 +158,13 @@ export function StorySummaryView({
                 ({story.claimedAt})
               </span>
             </div>
+            <button
+              type="button"
+              onClick={() => onUnclaim(story.id)}
+              className="px-4 py-2 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface text-[14px] leading-[20px] font-medium hover:bg-surface-container-low active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
+            >
+              Unclaim Story
+            </button>
           </div>
         )}
       </article>

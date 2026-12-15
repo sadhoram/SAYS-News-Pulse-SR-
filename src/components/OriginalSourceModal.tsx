@@ -103,6 +103,37 @@ export function OriginalSourceModal({ story, onClose }: OriginalSourceModalProps
             ))}
           </div>
 
+          {story.clusterSources && story.clusterSources.length > 1 && (
+            <div className="space-y-1.5">
+              <span className="block text-[11px] leading-[14px] font-medium tracking-[0.02em] text-on-surface-variant uppercase">
+                Other Outlets Covering This Story
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {story.clusterSources.slice(1).map((src, idx) =>
+                  src.sourceUrl ? (
+                    <a
+                      key={`${src.source}-${idx}`}
+                      href={src.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-container-low border border-outline-variant text-[12px] leading-[16px] font-medium text-secondary hover:bg-surface-container transition-colors"
+                    >
+                      <span>{src.source}</span>
+                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <span
+                      key={`${src.source}-${idx}`}
+                      className="inline-flex items-center px-2.5 py-1 rounded-lg bg-surface-container-low border border-outline-variant text-[12px] leading-[16px] font-medium text-on-surface-variant"
+                    >
+                      {src.source}
+                    </span>
+                  )
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-outline-variant">
             <div className="flex items-center gap-2">
               <button

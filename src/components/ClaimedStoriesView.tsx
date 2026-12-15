@@ -1,11 +1,13 @@
-import { ArrowRight } from 'lucide-react';
-import type { Story, WriterName } from '../types/story';
+import { ArrowRight, Cloud } from 'lucide-react';
+import type { Story } from '../types/story';
 import { LangTag } from './LangTag';
 import { WriterBadge } from './WriterBadge';
 
 interface ClaimedStoriesViewProps {
   stories: Story[];
-  activeWriter: WriterName;
+  isSignedIn: boolean;
+  isSigningIn: boolean;
+  onSignIn: () => void;
   onOpenSummary: (storyId: number) => void;
   onUnclaim: (storyId: number) => void;
   onBrowseFeed: () => void;
@@ -13,7 +15,9 @@ interface ClaimedStoriesViewProps {
 
 export function ClaimedStoriesView({
   stories,
-  activeWriter,
+  isSignedIn,
+  isSigningIn,
+  onSignIn,
   onOpenSummary,
   onUnclaim,
   onBrowseFeed,
@@ -40,13 +44,32 @@ export function ClaimedStoriesView({
         </div>
       </div>
 
+      {!isSignedIn && (
+        <div className="bg-surface-container-low border border-outline-variant rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <Cloud className="w-4 h-4 text-secondary shrink-0 mt-0.5" aria-hidden="true" />
+            <p className="text-[13px] leading-[20px] text-on-surface-variant">
+              Sign in with Google to save and sync your claimed stories across devices.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onSignIn}
+            disabled={isSigningIn}
+            className="px-3.5 py-1.5 rounded-lg bg-primary-container text-on-primary text-[12px] leading-[16px] font-medium hover:opacity-90 disabled:opacity-60 transition-opacity whitespace-nowrap shrink-0 self-start sm:self-center cursor-pointer"
+          >
+            {isSigningIn ? 'Signing in...' : 'Sign in with Google'}
+          </button>
+        </div>
+      )}
+
       {claimedStories.length === 0 ? (
         <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-8 text-center space-y-3">
           <p className="font-display text-[16px] leading-[24px] font-semibold text-on-surface">
             No claimed stories
           </p>
           <p className="text-[13px] leading-[20px] text-on-surface-variant">
-            Head over to All News to claim a story for your queue.
+            Head over to All News and click Claim on any story to enter your name or initials.
           </p>
           <div className="pt-1">
             <button
@@ -101,15 +124,13 @@ export function ClaimedStoriesView({
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </button>
 
-                {story.claimedBy === activeWriter && (
-                  <button
-                    type="button"
-                    onClick={() => onUnclaim(story.id)}
-                    className="px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-[12px] leading-[16px] font-medium text-on-surface hover:bg-surface-container-low transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
-                  >
-                    Unclaim
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => onUnclaim(story.id)}
+                  className="px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-[12px] leading-[16px] font-medium text-on-surface hover:bg-surface-container-low transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
+                >
+                  Unclaim
+                </button>
               </div>
             </article>
           ))}

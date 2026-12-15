@@ -12,7 +12,7 @@
 - **Read Everything in English**: Non-English stories from `BM` and `ZH` outlets are automatically translated into English so editors can scan every headline at a glance.
 - **Filter by Source Language**: Switch between `All`, `EN`, `BM`, and `ZH` tabs anytime—each filter supports endless scrolling.
 - **View Quick Summaries & Original Sources**: Click any story to read a 3-bullet English summary, check the original headline, or open the **Original Source** modal to inspect the source dispatch and link out to the live article.
-- **Claim Stories for Your Queue**: Writers can claim or unclaim stories under their desk profile (`Senior Writer`, `Mayvin`, or `Wanxiang`) and track active assignments in **Claimed Stories**.
+- **Claim Stories for Your Queue**: Writers can click **Claim** on any story, enter their name or initials, and track active assignments in **Claimed Stories**.
 
 ---
 
