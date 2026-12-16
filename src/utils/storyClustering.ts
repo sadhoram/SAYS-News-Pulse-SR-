@@ -138,14 +138,14 @@ function lightStem(token: string): string {
 
 export function normalizeClusterHeadline(value: string): string {
   return applyMalaysianAliases(value)
-    .replace(/[^a-z0-9\u4e00-\u9fff]+/g, ' ')
+    .replace(/[^a-z0-9\u4e00-\u9fff\u0B80-\u0BFF]+/g, ' ')
     .trim();
 }
 
 function extractOrderedTokens(text: string): string[] {
   const cleaned = applyMalaysianAliases(text)
     .replace(/['’]s\b/g, '')
-    .replace(/[^a-z0-9\u4e00-\u9fff]+/g, ' ')
+    .replace(/[^a-z0-9\u4e00-\u9fff\u0B80-\u0BFF]+/g, ' ')
     .trim();
 
   const ordered: string[] = [];
@@ -196,6 +196,7 @@ function extractSpecificBigrams(orderedTokens: string[]): Set<string> {
 
 function isDistinctiveToken(token: string): boolean {
   if (/[\u4e00-\u9fff]/.test(token)) return token.length >= 2;
+  if (/[\u0B80-\u0BFF]/.test(token)) return token.length >= 3;
   if (GENERIC_NEWS_WORDS.has(token) || STOPWORDS.has(token)) return false;
   return /\d/.test(token) || token.length >= 4;
 }

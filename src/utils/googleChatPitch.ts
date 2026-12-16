@@ -20,8 +20,9 @@ export function formatGoogleChatPitch(story: Story): string {
     .replace(/\s+/g, ' ')
     .trim();
 
+  const langTag = story.lang === 'TA' ? 'Tamil' : story.lang;
   const sourceTag =
-    story.lang !== 'EN' ? `${story.source} (${story.lang})` : story.source;
+    story.lang !== 'EN' ? `${story.source} (${langTag})` : story.source;
   const sourceUrl = resolveOriginalSourceUrl(story);
 
   if (sourceUrl) {

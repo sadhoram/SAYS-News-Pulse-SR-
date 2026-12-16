@@ -10,28 +10,6 @@ interface ErrorBoundaryState {
   errorMessage: string;
 }
 
-function formatErrorSummary(raw: string): string {
-  try {
-    const parsed = JSON.parse(raw) as {
-      error?: string;
-      operationType?: string;
-      path?: string;
-    };
-    if (parsed && typeof parsed.error === 'string') {
-      if (parsed.error.toLowerCase().includes('quota exceeded')) {
-        return 'Daily Firestore quota has been reached. Quota resets daily at midnight Pacific time.';
-      }
-      if (parsed.error.toLowerCase().includes('permission')) {
-        return `Cloud sync permission error (${parsed.operationType ?? 'read/write'} on ${parsed.path ?? 'database'}). Please sign in again or reload.`;
-      }
-      return parsed.error;
-    }
-  } catch {
-    // Plain error message
-  }
-  return raw || 'An unexpected application error occurred.';
-}
-
 export class ErrorBoundary extends Component<
   ErrorBoundaryProps,
   ErrorBoundaryState
@@ -70,7 +48,7 @@ export class ErrorBoundary extends Component<
                 Something went wrong
               </h1>
               <p className="text-[13px] leading-[20px] text-on-surface-variant">
-                {formatErrorSummary(this.state.errorMessage)}
+                {this.state.errorMessage || 'An unexpected application error occurred.'}
               </p>
             </div>
           </div>

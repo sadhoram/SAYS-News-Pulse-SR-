@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -16,6 +16,8 @@ import { WriterBadge } from './WriterBadge';
 
 interface NewsFeedViewProps {
   stories: Story[];
+  selectedStoryId?: number | null;
+  scrollContainerRef?: RefObject<HTMLDivElement | null>;
   activeLangFilter: LanguageFilter;
   activeBeatFilter: BeatFilter;
   heatingUpOnly: boolean;
@@ -41,7 +43,13 @@ interface NewsFeedViewProps {
   onRetry: () => void;
 }
 
-const LANGUAGE_FILTERS: LanguageFilter[] = ['All', 'EN', 'BM', 'ZH'];
+const LANGUAGE_FILTERS: Array<{ value: LanguageFilter; label: string }> = [
+  { value: 'All', label: 'All' },
+  { value: 'EN', label: 'EN' },
+  { value: 'BM', label: 'BM' },
+  { value: 'ZH', label: 'ZH' },
+  { value: 'TA', label: 'Tamil' },
+];
 
 const BEAT_FILTERS: BeatFilter[] = [
   'All Beats',
@@ -51,6 +59,7 @@ const BEAT_FILTERS: BeatFilter[] = [
   'Entertainment',
   'Crime',
   'Politics',
+  'Reddit',
 ];
 
 function StorySkeletonCard() {
@@ -105,6 +114,8 @@ function formatCountdown(remainingMs: number): string {
 
 export function NewsFeedView({
   stories,
+  selectedStoryId = null,
+  scrollContainerRef,
   activeLangFilter,
   activeBeatFilter,
   heatingUpOnly,
@@ -131,6 +142,20 @@ export function NewsFeedView({
 }: NewsFeedViewProps) {
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  const [isDesktopSplit, setIsDesktopSplit] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(min-width: 1024px)').matches
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const handleChange = () => setIsDesktopSplit(mq.matches);
+    handleChange();
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
 
   useEffect(() => {
     if (!autoRefreshEnabled) return;
@@ -187,6 +212,11 @@ export function NewsFeedView({
     if (isInitialLoading || isLoadingMore || !hasMore || Boolean(errorMessage)) return;
     if (filteredStories.length === 0) return;
 
+    const scrollRoot =
+      isDesktopSplit && scrollContainerRef?.current
+        ? scrollContainerRef.current
+        : null;
+
     const observer = new IntersectionObserver(
       (entries) => {
         const [entry] = entries;
@@ -195,7 +225,7 @@ export function NewsFeedView({
         }
       },
       {
-        root: null,
+        root: scrollRoot,
         rootMargin: '320px 0px',
         threshold: 0.01,
       }
@@ -209,25 +239,27 @@ export function NewsFeedView({
     hasMore,
     errorMessage,
     filteredStories.length,
+    isDesktopSplit,
+    scrollContainerRef,
     onLoadMore,
   ]);
 
   return (
-    <section aria-labelledby="editorial-wire-heading" className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <section aria-labelledby="editorial-wire-heading" className="space-y-4">
+      <div className="space-y-3">
         <div>
           <h1
             id="editorial-wire-heading"
-            className="font-display text-[24px] leading-[32px] font-semibold tracking-[-0.015em] text-on-surface"
+            className="font-display text-[22px] sm:text-[24px] leading-[30px] sm:leading-[32px] font-semibold tracking-[-0.015em] text-on-surface"
           >
             Editorial Wire
           </h1>
           <p className="text-[13px] leading-[20px] text-on-surface-variant mt-0.5">
-            Live Malaysian newsroom curation from the last 24 hours across EN, BM, and ZH sources.
+            Live Malaysian newsroom curation from the last 24 hours across EN, BM, ZH, and Tamil sources.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             aria-pressed={heatingUpOnly}
@@ -305,21 +337,21 @@ export function NewsFeedView({
             aria-label="Language filter"
             className="inline-flex p-1 rounded-xl bg-surface-container-low border border-outline-variant"
           >
-            {LANGUAGE_FILTERS.map((lang) => {
-              const isActive = activeLangFilter === lang;
+            {LANGUAGE_FILTERS.map(({ value, label }) => {
+              const isActive = activeLangFilter === value;
               return (
                 <button
-                  key={lang}
+                  key={value}
                   type="button"
                   aria-pressed={isActive}
-                  onClick={() => onChangeLangFilter(lang)}
+                  onClick={() => onChangeLangFilter(value)}
                   className={`px-3 py-1.5 rounded-lg text-[12px] leading-[16px] font-medium whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-secondary ${
                     isActive
                       ? 'bg-surface-container-lowest text-on-surface shadow-sm'
                       : 'text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
-                  {lang}
+                  {label}
                 </button>
               );
             })}
@@ -456,7 +488,10 @@ export function NewsFeedView({
                 }.`
               : activeBeatFilter !== 'All Beats'
               ? `No live stories loaded for ${activeBeatFilter} yet.`
-              : `No live stories loaded for ${activeLangFilter} yet.`}
+              : `No live stories loaded for ${
+                  LANGUAGE_FILTERS.find((f) => f.value === activeLangFilter)?.label ??
+                  activeLangFilter
+                } yet.`}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2">
             {heatingUpOnly ? (
@@ -492,7 +527,10 @@ export function NewsFeedView({
               >
                 {activeBeatFilter !== 'All Beats'
                   ? `Fetch ${activeBeatFilter} Stories`
-                  : `Fetch ${activeLangFilter} Stories`}
+                  : `Fetch ${
+                      LANGUAGE_FILTERS.find((f) => f.value === activeLangFilter)
+                        ?.label ?? activeLangFilter
+                    } Stories`}
               </button>
             )}
             {hasActiveFilters && !heatingUpOnly && (
@@ -508,7 +546,9 @@ export function NewsFeedView({
         </div>
       ) : (
         <div className="space-y-3">
-          {filteredStories.map((story) => (
+          {filteredStories.map((story) => {
+            const isSelected = selectedStoryId === story.id;
+            return (
             <article
               key={story.id}
               onClick={() => onOpenSummary(story.id)}
@@ -519,7 +559,12 @@ export function NewsFeedView({
                 }
               }}
               tabIndex={0}
-              className="group bg-surface-container-lowest border border-outline-variant rounded-xl p-5 hover:bg-surface-container-low transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
+              aria-current={isSelected ? 'true' : undefined}
+              className={`group border rounded-xl p-4 sm:p-5 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary ${
+                isSelected
+                  ? 'bg-surface-container-low/80 border-secondary ring-1 ring-secondary/20'
+                  : 'bg-surface-container-lowest border-outline-variant hover:bg-surface-container-low'
+              }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                 <div className="flex flex-wrap items-center gap-2">
@@ -600,14 +645,19 @@ export function NewsFeedView({
                     e.stopPropagation();
                     onOpenSummary(story.id);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-[12px] leading-[16px] font-medium text-on-surface hover:bg-surface-container-high transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-[12px] leading-[16px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isSelected
+                      ? 'bg-surface-container-lowest border-secondary/40 text-secondary'
+                      : 'bg-surface-container-lowest border-outline-variant text-on-surface hover:bg-surface-container-high'
+                  }`}
                 >
-                  <span>Read Summary</span>
+                  <span>{isSelected ? 'Selected' : 'Read Summary'}</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
             </article>
-          ))}
+            );
+          })}
 
           {/* Endless Scroll Sentinel */}
           <div ref={sentinelRef} className="h-2" aria-hidden="true" />

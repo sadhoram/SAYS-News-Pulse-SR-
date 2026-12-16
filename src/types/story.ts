@@ -1,4 +1,4 @@
-export type LanguageCode = 'EN' | 'BM' | 'ZH';
+export type LanguageCode = 'EN' | 'BM' | 'ZH' | 'TA';
 export type LanguageFilter = 'All' | LanguageCode;
 export type BeatCategory =
   | 'Travel'
@@ -6,7 +6,8 @@ export type BeatCategory =
   | 'Economy'
   | 'Entertainment'
   | 'Crime'
-  | 'Politics';
+  | 'Politics'
+  | 'Reddit';
 export type BeatFilter = 'All Beats' | BeatCategory;
 export type ViewMode = 'feed' | 'summary' | 'claimed';
 

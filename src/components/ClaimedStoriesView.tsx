@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, Cloud, Copy } from 'lucide-react';
+import { ArrowRight, Check, Copy } from 'lucide-react';
 import type { Story } from '../types/story';
 import { LangTag } from './LangTag';
 import { WriterBadge } from './WriterBadge';
 
 interface ClaimedStoriesViewProps {
   stories: Story[];
-  isSignedIn: boolean;
-  isSigningIn: boolean;
-  onSignIn: () => void;
   onOpenSummary: (storyId: number) => void;
   onCopyPitch: (story: Story) => void;
   onUnclaim: (storyId: number) => void;
@@ -17,9 +14,6 @@ interface ClaimedStoriesViewProps {
 
 export function ClaimedStoriesView({
   stories,
-  isSignedIn,
-  isSigningIn,
-  onSignIn,
   onOpenSummary,
   onCopyPitch,
   onUnclaim,
@@ -67,25 +61,6 @@ export function ClaimedStoriesView({
           </p>
         </div>
       </div>
-
-      {!isSignedIn && (
-        <div className="bg-surface-container-low border border-outline-variant rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <Cloud className="w-4 h-4 text-secondary shrink-0 mt-0.5" aria-hidden="true" />
-            <p className="text-[13px] leading-[20px] text-on-surface-variant">
-              Sign in with Google to save and sync your claimed stories across devices.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onSignIn}
-            disabled={isSigningIn}
-            className="px-3.5 py-1.5 rounded-lg bg-primary-container text-on-primary text-[12px] leading-[16px] font-medium hover:opacity-90 disabled:opacity-60 transition-opacity whitespace-nowrap shrink-0 self-start sm:self-center cursor-pointer"
-          >
-            {isSigningIn ? 'Signing in...' : 'Sign in with Google'}
-          </button>
-        </div>
-      )}
 
       {claimedStories.length === 0 ? (
         <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-8 text-center space-y-3">

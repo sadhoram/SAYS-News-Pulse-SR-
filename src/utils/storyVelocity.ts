@@ -26,17 +26,18 @@ const LANG_DISPLAY: Record<LanguageCode, string> = {
   EN: 'English',
   BM: 'Malay',
   ZH: 'Chinese',
+  TA: 'Tamil',
 };
 
 function formatLangList(langs: LanguageCode[]): string {
-  const ordered = (['EN', 'BM', 'ZH'] as LanguageCode[]).filter((code) =>
+  const ordered = (['EN', 'BM', 'ZH', 'TA'] as LanguageCode[]).filter((code) =>
     langs.includes(code)
   );
   const names = ordered.map((code) => LANG_DISPLAY[code]);
   if (names.length === 0) return '';
   if (names.length === 1) return names[0];
   if (names.length === 2) return `${names[0]} & ${names[1]}`;
-  return `${names[0]}, ${names[1]} & ${names[2]}`;
+  return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
 }
 
 export function parseRelativeAgeHours(timeLabel: string): number | null {
@@ -121,8 +122,11 @@ export function assessStoryVelocity(input: VelocityInput): VelocityAssessment {
         score += 42;
         const rateLabel =
           repliesPerHour >= 5 ? ` (~${Math.round(repliesPerHour)} replies/hr)` : '';
+        const communityLabel = input.source.startsWith('r/')
+          ? input.source
+          : 'Malaysian Reddit';
         reasons.push(
-          `Rapid r/malaysia reply spike: ${repliesOrComments} comments & ${upVotes} upvotes${rateLabel}`
+          `Rapid ${communityLabel} reply spike: ${repliesOrComments} comments & ${upVotes} upvotes${rateLabel}`
         );
       }
     } else if (platform === 'Trends') {

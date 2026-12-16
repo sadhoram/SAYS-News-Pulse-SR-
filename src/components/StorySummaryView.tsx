@@ -1,12 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, Copy, ExternalLink, FileText } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  ExternalLink,
+  FileText,
+  Newspaper,
+} from 'lucide-react';
 import type { Story } from '../types/story';
+import { resolveOriginalSourceUrl } from '../utils/googleChatPitch';
 import { HeatingUpBadge } from './HeatingUpBadge';
 import { LangTag } from './LangTag';
 import { WriterBadge } from './WriterBadge';
 
 interface StorySummaryViewProps {
-  story: Story;
+  story: Story | null;
+  embedded?: boolean;
   onBack: () => void;
   onRequestClaim: (story: Story) => void;
   onUnclaim: (storyId: number) => void;
@@ -16,6 +25,7 @@ interface StorySummaryViewProps {
 
 export function StorySummaryView({
   story,
+  embedded = false,
   onBack,
   onRequestClaim,
   onUnclaim,
@@ -27,7 +37,7 @@ export function StorySummaryView({
 
   useEffect(() => {
     setCopiedId(null);
-  }, [story.id]);
+  }, [story?.id]);
 
   useEffect(() => {
     return () => {
@@ -37,7 +47,27 @@ export function StorySummaryView({
     };
   }, []);
 
+  if (!story) {
+    return (
+      <section
+        aria-label="Story summary reading pane"
+        className="h-full min-h-[420px] bg-surface-container-lowest border border-outline-variant rounded-xl p-8 flex flex-col items-center justify-center text-center"
+      >
+        <div className="w-11 h-11 rounded-xl bg-surface-container-low border border-outline-variant flex items-center justify-center mb-4">
+          <Newspaper className="w-5 h-5 text-secondary" aria-hidden="true" />
+        </div>
+        <h2 className="font-display text-[17px] leading-[24px] font-semibold text-on-surface">
+          Select a headline to read its translated summary
+        </h2>
+        <p className="text-[13px] leading-[20px] text-on-surface-variant mt-1.5 max-w-sm">
+          Click any story card on the left to inspect its 3-bullet English briefing, original source link, and claim controls.
+        </p>
+      </section>
+    );
+  }
+
   const isCopied = copiedId === story.id;
+  const originalSourceUrl = resolveOriginalSourceUrl(story);
 
   const handleCopyClick = () => {
     onCopyPitch(story);
@@ -51,8 +81,8 @@ export function StorySummaryView({
   };
 
   return (
-    <section aria-labelledby="summary-headline" className="space-y-6">
-      <div>
+    <section aria-labelledby="summary-headline" className="space-y-4">
+      <div className={embedded ? 'lg:hidden' : undefined}>
         <button
           type="button"
           onClick={onBack}
@@ -63,16 +93,26 @@ export function StorySummaryView({
         </button>
       </div>
 
-      <article className="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 sm:p-8 space-y-6">
+      <article className="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 sm:p-7 space-y-6">
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-full bg-surface-container-low border border-outline-variant text-[12px] leading-[16px] font-semibold text-on-surface whitespace-nowrap">
               {story.source}
             </span>
             <LangTag label={story.langLabel} />
+            {story.beat && (
+              <span className="px-2 py-0.5 rounded-md bg-surface-container-low text-[11px] leading-[16px] font-medium text-on-surface-variant whitespace-nowrap">
+                {story.beat}
+              </span>
+            )}
             <span className="text-[12px] leading-[16px] font-medium text-on-surface-variant tabular-nums">
               {story.time}
             </span>
+            {story.publishedTimestamp && (
+              <span className="text-[12px] leading-[16px] text-on-surface-variant/80 tabular-nums">
+                · {story.publishedTimestamp}
+              </span>
+            )}
             {story.isHeatingUp && (
               <HeatingUpBadge reason={story.velocityReason} />
             )}
@@ -80,7 +120,7 @@ export function StorySummaryView({
 
           <h1
             id="summary-headline"
-            className="font-display text-[24px] leading-[32px] font-semibold tracking-[-0.015em] text-on-surface text-balance"
+            className="font-display text-[22px] sm:text-[24px] leading-[30px] sm:leading-[32px] font-semibold tracking-[-0.015em] text-on-surface text-balance"
           >
             {story.headline}
           </h1>
@@ -99,7 +139,7 @@ export function StorySummaryView({
           </ul>
         </div>
 
-        {/* Muted Original Headline Box */}
+        {/* Muted Original Headline & Source Link Box */}
         <div className="bg-background border border-outline-variant rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5 min-w-0">
             <span className="block text-[11px] leading-[14px] font-medium tracking-[0.02em] text-on-surface-variant uppercase">
@@ -109,14 +149,26 @@ export function StorySummaryView({
               {story.originalHeadline}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenOriginalSource(story)}
-            className="inline-flex items-center gap-1.5 text-[12px] leading-[16px] font-medium text-secondary hover:underline whitespace-nowrap shrink-0 self-start sm:self-center cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
-          >
-            <span>View Original Source</span>
-            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
+          <div className="flex flex-wrap items-center gap-3 shrink-0 self-start sm:self-center">
+            {originalSourceUrl && (
+              <a
+                href={originalSourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-[12px] leading-[16px] font-medium text-secondary hover:underline whitespace-nowrap rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
+              >
+                <span>Open Original Link</span>
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => onOpenOriginalSource(story)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-outline-variant text-[12px] leading-[16px] font-medium text-on-surface hover:bg-surface-container-low whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary"
+            >
+              <span>Inspect Excerpt</span>
+            </button>
+          </div>
         </div>
 
         {story.clusterSources && story.clusterSources.length > 1 && (

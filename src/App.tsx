@@ -6,14 +6,6 @@ import {
 } from './utils/storyClustering';
 import { recomputeStoryVelocity } from './utils/storyVelocity';
 import { copyPitchForGoogleChat } from './utils/googleChatPitch';
-import { useFirebaseAuth } from './context/FirebaseProvider';
-import {
-  deleteClaimFromCloud,
-  migrateLocalClaimsToCloud,
-  saveClaimToCloud,
-  subscribeToClaimedStories,
-  updateDefaultClaimantInCloud,
-} from './services/claimsSync';
 import { Header } from './components/Header';
 import { NewsFeedView } from './components/NewsFeedView';
 import { StorySummaryView } from './components/StorySummaryView';
@@ -251,22 +243,9 @@ function storyMatchesFilters(
 }
 
 export default function App() {
-  const {
-    authReady,
-    profileReady,
-    user,
-    cloudDefaultClaimant,
-    isSigningIn,
-    authError,
-    signInWithGoogle,
-    signOutUser,
-  } = useFirebaseAuth();
-
   const [feedStories, setFeedStories] = useState<Story[]>([]);
-  const [localClaimedStories, setLocalClaimedStories] =
+  const [claimedStories, setClaimedStories] =
     useState<Story[]>(loadClaimedStories);
-  const [cloudClaimedStories, setCloudClaimedStories] = useState<Story[]>([]);
-  const [asyncError, setAsyncError] = useState<Error | null>(null);
   const [lastClaimant, setLastClaimant] = useState<string>(loadLastClaimant);
   const [currentView, setCurrentView] = useState<ViewMode>('feed');
   const [activeLangFilter, setActiveLangFilter] = useState<LanguageFilter>('All');
@@ -302,14 +281,9 @@ export default function App() {
   const searchDebounceRef = useRef<number | null>(null);
   const feedStoriesRef = useRef<Story[]>(feedStories);
   feedStoriesRef.current = feedStories;
-  const localClaimedRef = useRef<Story[]>(localClaimedStories);
-  localClaimedRef.current = localClaimedStories;
-  const migratedUidRef = useRef<string | null>(null);
-
-  // Throw Firestore listener/write errors during render so ErrorBoundary handles them cleanly
-  if (asyncError) {
-    throw asyncError;
-  }
+  const feedScrollRef = useRef<HTMLDivElement | null>(null);
+  const savedFeedScrollTopRef = useRef<number>(0);
+  const readingPaneRef = useRef<HTMLDivElement | null>(null);
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
@@ -321,12 +295,6 @@ export default function App() {
       setToastVisible(false);
     }, 2800);
   }, []);
-
-  useEffect(() => {
-    if (authError) {
-      showToast(authError);
-    }
-  }, [authError, showToast]);
 
   useEffect(() => {
     return () => {
@@ -351,74 +319,17 @@ export default function App() {
     }
   }, [autoRefreshEnabled]);
 
-  // Persist local claims only when signed out
+  // Persist claimed stories in localStorage
   useEffect(() => {
-    if (user) return;
     try {
       localStorage.setItem(
         STORAGE_KEY_CLAIMED_STORIES,
-        JSON.stringify(localClaimedStories)
+        JSON.stringify(claimedStories)
       );
     } catch {
       // Ignore storage write errors
     }
-  }, [localClaimedStories, user]);
-
-  // Sync Firestore claimed stories when authenticated & profile initialized
-  useEffect(() => {
-    if (!authReady || !profileReady || !user) {
-      setCloudClaimedStories([]);
-      migratedUidRef.current = null;
-      return;
-    }
-
-    const uid = user.uid;
-    let cancelled = false;
-
-    const unsubscribe = subscribeToClaimedStories(uid, (stories) => {
-      if (!cancelled) {
-        setCloudClaimedStories(stories);
-      }
-    });
-
-    if (
-      migratedUidRef.current !== uid &&
-      localClaimedRef.current.length > 0
-    ) {
-      migratedUidRef.current = uid;
-      void migrateLocalClaimsToCloud(uid, localClaimedRef.current)
-        .then((count) => {
-          if (cancelled) return;
-          setLocalClaimedStories([]);
-          try {
-            localStorage.removeItem(STORAGE_KEY_CLAIMED_STORIES);
-          } catch {
-            // Ignore storage clear errors
-          }
-          if (count > 0) {
-            showToast(
-              `Synced ${count} claimed ${count === 1 ? 'story' : 'stories'} to cloud`
-            );
-          }
-        })
-        .catch((err) => {
-          if (!cancelled) {
-            setAsyncError(err instanceof Error ? err : new Error(String(err)));
-          }
-        });
-    }
-
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
-  }, [authReady, profileReady, user, showToast]);
-
-  const effectiveDefaultClaimant = lastClaimant || cloudDefaultClaimant || '';
-  const claimedStories = useMemo(
-    () => (user && profileReady ? cloudClaimedStories : localClaimedStories),
-    [cloudClaimedStories, localClaimedStories, profileReady, user]
-  );
+  }, [claimedStories]);
 
   const fetchWireBatch = useCallback(
     async (options: {
@@ -806,6 +717,9 @@ export default function App() {
 
   const switchView = useCallback(
     (view: ViewMode, storyId: number | null = null) => {
+      if (currentView === 'feed' && feedScrollRef.current) {
+        savedFeedScrollTopRef.current = feedScrollRef.current.scrollTop;
+      }
       setCurrentView(view);
       if (storyId !== null) {
         setSelectedStoryId(storyId);
@@ -829,12 +743,21 @@ export default function App() {
           });
         }
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (view !== 'feed') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        window.requestAnimationFrame(() => {
+          if (feedScrollRef.current) {
+            feedScrollRef.current.scrollTop = savedFeedScrollTopRef.current;
+          }
+        });
+      }
     },
     [
       activeBeatFilter,
       activeLangFilter,
       autoRefreshEnabled,
+      currentView,
       fetchWireBatch,
       searchQuery,
     ]
@@ -842,13 +765,24 @@ export default function App() {
 
   const handleOpenSummary = useCallback(
     (storyId: number) => {
-      switchView('summary', storyId);
+      setSelectedStoryId(storyId);
+      readingPaneRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+
+      const isMobileOrTablet =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(max-width: 1023px)').matches;
+
+      if (isMobileOrTablet) {
+        switchView('summary', storyId);
+      } else if (currentView !== 'feed') {
+        switchView('feed', storyId);
+      }
     },
-    [switchView]
+    [currentView, switchView]
   );
 
   const handleConfirmClaim = useCallback(
-    async (storyId: number, claimant: string) => {
+    (storyId: number, claimant: string) => {
       const target =
         mergedFeedStories.find((s) => s.id === storyId) ??
         claimedStories.find((s) => s.id === storyId);
@@ -868,20 +802,7 @@ export default function App() {
       }
       setClaimModalStory(null);
 
-      if (user && profileReady) {
-        try {
-          await saveClaimToCloud(user.uid, updated, claimant);
-          if (claimant !== cloudDefaultClaimant) {
-            await updateDefaultClaimantInCloud(user.uid, claimant);
-          }
-          showToast(`Story claimed by ${claimant}`);
-        } catch (err) {
-          setAsyncError(err instanceof Error ? err : new Error(String(err)));
-        }
-        return;
-      }
-
-      setLocalClaimedStories((prev) => {
+      setClaimedStories((prev) => {
         const exists = prev.some((s) => s.id === storyId);
         if (exists) {
           return prev.map((s) => (s.id === storyId ? updated : s));
@@ -890,42 +811,16 @@ export default function App() {
       });
       showToast(`Story claimed by ${claimant}`);
     },
-    [
-      claimedStories,
-      cloudDefaultClaimant,
-      mergedFeedStories,
-      profileReady,
-      showToast,
-      user,
-    ]
+    [claimedStories, mergedFeedStories, showToast]
   );
 
   const handleUnclaimStory = useCallback(
-    async (storyId: number) => {
-      if (user && profileReady) {
-        try {
-          await deleteClaimFromCloud(user.uid, storyId);
-          showToast('Story unclaimed');
-        } catch (err) {
-          setAsyncError(err instanceof Error ? err : new Error(String(err)));
-        }
-        return;
-      }
-
-      setLocalClaimedStories((prev) => prev.filter((s) => s.id !== storyId));
+    (storyId: number) => {
+      setClaimedStories((prev) => prev.filter((s) => s.id !== storyId));
       showToast('Story unclaimed');
     },
-    [profileReady, showToast, user]
+    [showToast]
   );
-
-  const handleSignOut = useCallback(async () => {
-    try {
-      await signOutUser();
-      showToast('Signed out');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to sign out.');
-    }
-  }, [showToast, signOutUser]);
 
   const handleCopyGoogleChatPitch = useCallback(
     async (story: Story) => {
@@ -945,76 +840,102 @@ export default function App() {
   );
 
   const selectedStory =
-    mergedFeedStories.find((s) => s.id === selectedStoryId) ??
-    claimedStories.find((s) => s.id === selectedStoryId) ??
-    mergedFeedStories[0] ??
-    claimedStories[0];
+    selectedStoryId !== null
+      ? mergedFeedStories.find((s) => s.id === selectedStoryId) ??
+        claimedStories.find((s) => s.id === selectedStoryId) ??
+        null
+      : null;
+
+  const isSplitWorkspaceVisible =
+    currentView === 'feed' || currentView === 'summary';
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-on-background">
       <Header
         currentView={currentView}
         claimedCount={claimedStories.length}
-        user={user}
-        authReady={authReady}
-        isSigningIn={isSigningIn}
         onSwitchView={(view) => switchView(view)}
-        onSignIn={() => void signInWithGoogle()}
-        onSignOut={() => void handleSignOut()}
       />
 
-      <main className="flex-1 w-full max-w-[860px] mx-auto px-4 sm:px-6 py-8">
-        {currentView === 'feed' && (
-          <NewsFeedView
-            stories={mergedFeedStories}
-            activeLangFilter={activeLangFilter}
-            activeBeatFilter={activeBeatFilter}
-            heatingUpOnly={heatingUpOnly}
-            autoRefreshEnabled={autoRefreshEnabled}
-            nextRefreshAt={nextRefreshAt}
-            searchQuery={searchQuery}
-            isInitialLoading={isInitialLoading}
-            isLoadingMore={isLoadingMore}
-            isRefreshing={isRefreshing}
-            hasMore={hasMoreByKey[activeFilterKey] ?? true}
-            errorMessage={feedError}
-            onChangeLangFilter={handleChangeLangFilter}
-            onChangeBeatFilter={handleChangeBeatFilter}
-            onToggleHeatingUpOnly={() => setHeatingUpOnly((prev) => !prev)}
-            onToggleAutoRefresh={handleToggleAutoRefresh}
-            onChangeSearchQuery={handleChangeSearchQuery}
-            onSubmitSearch={handleSubmitSearch}
-            onClearFilters={handleClearFilters}
-            onOpenSummary={handleOpenSummary}
-            onRequestClaim={setClaimModalStory}
-            onLoadMore={handleLoadMore}
-            onRefresh={handleRefresh}
-            onRetry={handleRetry}
-          />
-        )}
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Two-column desktop split-pane master-detail view (kept mounted to preserve feed scroll position) */}
+        <div
+          className={
+            isSplitWorkspaceVisible
+              ? 'lg:flex lg:items-stretch lg:h-[calc(100vh-4rem)] lg:overflow-hidden'
+              : 'hidden'
+          }
+        >
+          {/* Left Pane (42% on desktop): Independently scrollable news feed */}
+          <div
+            ref={feedScrollRef}
+            onScroll={(e) => {
+              savedFeedScrollTopRef.current = e.currentTarget.scrollTop;
+            }}
+            className={`${
+              currentView === 'summary' ? 'hidden lg:block' : 'block'
+            } w-full lg:w-[42%] lg:h-full lg:overflow-y-auto py-6 lg:pr-5`}
+          >
+            <NewsFeedView
+              stories={mergedFeedStories}
+              selectedStoryId={selectedStoryId}
+              scrollContainerRef={feedScrollRef}
+              activeLangFilter={activeLangFilter}
+              activeBeatFilter={activeBeatFilter}
+              heatingUpOnly={heatingUpOnly}
+              autoRefreshEnabled={autoRefreshEnabled}
+              nextRefreshAt={nextRefreshAt}
+              searchQuery={searchQuery}
+              isInitialLoading={isInitialLoading}
+              isLoadingMore={isLoadingMore}
+              isRefreshing={isRefreshing}
+              hasMore={hasMoreByKey[activeFilterKey] ?? true}
+              errorMessage={feedError}
+              onChangeLangFilter={handleChangeLangFilter}
+              onChangeBeatFilter={handleChangeBeatFilter}
+              onToggleHeatingUpOnly={() => setHeatingUpOnly((prev) => !prev)}
+              onToggleAutoRefresh={handleToggleAutoRefresh}
+              onChangeSearchQuery={handleChangeSearchQuery}
+              onSubmitSearch={handleSubmitSearch}
+              onClearFilters={handleClearFilters}
+              onOpenSummary={handleOpenSummary}
+              onRequestClaim={setClaimModalStory}
+              onLoadMore={handleLoadMore}
+              onRefresh={handleRefresh}
+              onRetry={handleRetry}
+            />
+          </div>
 
-        {currentView === 'summary' && selectedStory && (
-          <StorySummaryView
-            story={selectedStory}
-            onBack={() => switchView('feed')}
-            onRequestClaim={setClaimModalStory}
-            onUnclaim={(id) => void handleUnclaimStory(id)}
-            onOpenOriginalSource={setSourceModalStory}
-            onCopyPitch={(story) => void handleCopyGoogleChatPitch(story)}
-          />
-        )}
+          {/* Right Pane (58% on desktop): Sticky Story Summary reading pane */}
+          <aside
+            ref={readingPaneRef}
+            aria-label="Story summary detail pane"
+            className={`${
+              currentView === 'summary' ? 'block' : 'hidden lg:block'
+            } w-full lg:w-[58%] lg:h-full lg:sticky lg:top-0 lg:overflow-y-auto py-6 lg:pl-6 lg:border-l lg:border-outline-variant/60`}
+          >
+            <StorySummaryView
+              story={selectedStory}
+              embedded
+              onBack={() => switchView('feed')}
+              onRequestClaim={setClaimModalStory}
+              onUnclaim={handleUnclaimStory}
+              onOpenOriginalSource={setSourceModalStory}
+              onCopyPitch={(story) => void handleCopyGoogleChatPitch(story)}
+            />
+          </aside>
+        </div>
 
         {currentView === 'claimed' && (
-          <ClaimedStoriesView
-            stories={claimedStories}
-            isSignedIn={Boolean(user)}
-            isSigningIn={isSigningIn}
-            onSignIn={() => void signInWithGoogle()}
-            onOpenSummary={handleOpenSummary}
-            onCopyPitch={(story) => void handleCopyGoogleChatPitch(story)}
-            onUnclaim={(id) => void handleUnclaimStory(id)}
-            onBrowseFeed={() => switchView('feed')}
-          />
+          <div className="max-w-[860px] mx-auto py-8">
+            <ClaimedStoriesView
+              stories={claimedStories}
+              onOpenSummary={handleOpenSummary}
+              onCopyPitch={(story) => void handleCopyGoogleChatPitch(story)}
+              onUnclaim={handleUnclaimStory}
+              onBrowseFeed={() => switchView('feed')}
+            />
+          </div>
         )}
       </main>
 
@@ -1025,8 +946,8 @@ export default function App() {
 
       <ClaimStoryModal
         story={claimModalStory}
-        defaultClaimant={effectiveDefaultClaimant}
-        onConfirm={(id, claimant) => void handleConfirmClaim(id, claimant)}
+        defaultClaimant={lastClaimant}
+        onConfirm={handleConfirmClaim}
         onClose={() => setClaimModalStory(null)}
       />
 

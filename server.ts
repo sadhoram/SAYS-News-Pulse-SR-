@@ -28,7 +28,7 @@ const ai = new GoogleGenAI({
   },
 });
 
-type LangCode = 'EN' | 'BM' | 'ZH';
+type LangCode = 'EN' | 'BM' | 'ZH' | 'TA';
 type LangFilter = 'All' | LangCode;
 type BeatCategory =
   | 'Travel'
@@ -36,20 +36,22 @@ type BeatCategory =
   | 'Economy'
   | 'Entertainment'
   | 'Crime'
-  | 'Politics';
+  | 'Politics'
+  | 'Reddit';
 type BeatFilter = 'All Beats' | BeatCategory;
 
 const MAX_ARTICLE_AGE_MS = 24 * 60 * 60 * 1000;
 
 interface FeedSourceSpec {
   url: string;
-  kind: 'rss' | 'trends-rss' | 'reddit-json';
+  kind: 'rss' | 'trends-rss' | 'reddit-json' | 'reddit-arctic';
   lang: LangCode;
   defaultSource: string;
   defaultDomain: string;
   topic: string;
   beat: BeatCategory;
   autoClassifyBeat?: boolean;
+  subredditDisplay?: string;
 }
 
 interface ClusterSourceItem {
@@ -176,14 +178,64 @@ const FEED_WAVES: FeedSourceSpec[][] = [
       autoClassifyBeat: true,
     },
     {
-      url: 'https://www.reddit.com/r/malaysia/hot.json?limit=20',
-      kind: 'reddit-json',
-      lang: 'EN',
-      defaultSource: 'RedditMY',
-      defaultDomain: 'reddit.com/r/malaysia',
-      topic: 'Community Buzz',
+      url: 'https://makkalosai.com.my/feed/',
+      kind: 'rss',
+      lang: 'TA',
+      defaultSource: 'Makkal Osai',
+      defaultDomain: 'makkalosai.com.my',
+      topic: 'Malaysia Tamil',
+      beat: 'Politics',
+      autoClassifyBeat: true,
+    },
+    {
+      url: 'https://astroulagam.com.my/rss.xml',
+      kind: 'rss',
+      lang: 'TA',
+      defaultSource: 'Astro Ulagam',
+      defaultDomain: 'astroulagam.com.my',
+      topic: 'Malaysia Tamil',
       beat: 'Entertainment',
       autoClassifyBeat: true,
+    },
+    {
+      url: `https://news.google.com/rss/search?q=${encodeURIComponent('மலேசியா when:1d')}&hl=ta&gl=MY&ceid=MY:ta`,
+      kind: 'rss',
+      lang: 'TA',
+      defaultSource: 'TamilWireMY',
+      defaultDomain: 'news.google.com',
+      topic: 'Malaysia Tamil',
+      beat: 'Politics',
+      autoClassifyBeat: true,
+    },
+    {
+      url: `https://news.google.com/rss/search?q=${encodeURIComponent('(site:makkalosai.com.my OR site:malaysiananban.com.my OR site:vanakkammalaysia.com.my OR site:vanakkammalaysia.com OR site:astroulagam.com.my OR site:bernama.com/tam OR site:selliyal.com OR site:tamilmalar.my OR site:tamilnesan.com)')}&hl=ta&gl=MY&ceid=MY:ta`,
+      kind: 'rss',
+      lang: 'TA',
+      defaultSource: 'TamilPortalsMY',
+      defaultDomain: 'news.google.com',
+      topic: 'Malaysia Tamil',
+      beat: 'Politics',
+      autoClassifyBeat: true,
+    },
+    {
+      url: 'https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=malaysia&after={after24h}&limit=25&sort=desc',
+      kind: 'reddit-arctic',
+      lang: 'EN',
+      defaultSource: 'r/Malaysia',
+      defaultDomain: 'reddit.com/r/Malaysia',
+      topic: 'r/Malaysia',
+      beat: 'Reddit',
+      subredditDisplay: 'r/Malaysia',
+    },
+    {
+      url: 'https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=Malaysianow&after={after24h}&limit=15&sort=desc',
+      kind: 'reddit-arctic',
+      lang: 'EN',
+      defaultSource: 'r/Malaysianow',
+      defaultDomain: 'reddit.com/r/Malaysianow',
+      topic: 'r/Malaysianow',
+      beat: 'Reddit',
+      subredditDisplay: 'r/Malaysianow',
     },
     {
       url: 'https://news.google.com/rss/search?q=(%22on+Threads%22+OR+%22di+Threads%22+OR+viral+OR+tular)+Malaysia+when:1d&hl=en-MY&gl=MY&ceid=MY:en',
@@ -247,6 +299,15 @@ const FEED_WAVES: FeedSourceSpec[][] = [
       autoClassifyBeat: true,
     },
     {
+      url: `https://news.google.com/rss/search?q=${encodeURIComponent('(அரசியல் OR நாடாளுமன்றம் OR அமைச்சர் OR பிரதமர்) மலேசியா when:1d')}&hl=ta&gl=MY&ceid=MY:ta`,
+      kind: 'rss',
+      lang: 'TA',
+      defaultSource: 'PoliticsTA',
+      defaultDomain: 'news.google.com',
+      topic: 'Politics',
+      beat: 'Politics',
+    },
+    {
       url: 'https://news.google.com/rss/search?q=(police+OR+arrested+OR+charged+OR+crime+OR+court+OR+fraud)+Malaysia+when:1d&hl=en-MY&gl=MY&ceid=MY:en',
       kind: 'rss',
       lang: 'EN',
@@ -269,6 +330,15 @@ const FEED_WAVES: FeedSourceSpec[][] = [
       kind: 'rss',
       lang: 'ZH',
       defaultSource: 'CrimeZH',
+      defaultDomain: 'news.google.com',
+      topic: 'Crime',
+      beat: 'Crime',
+    },
+    {
+      url: `https://news.google.com/rss/search?q=${encodeURIComponent('(போலீஸ் OR கைது OR நீதிமன்றம் OR குற்றம் OR மோசடி) மலேசியா when:1d')}&hl=ta&gl=MY&ceid=MY:ta`,
+      kind: 'rss',
+      lang: 'TA',
+      defaultSource: 'CrimeTA',
       defaultDomain: 'news.google.com',
       topic: 'Crime',
       beat: 'Crime',
@@ -313,6 +383,15 @@ const FEED_WAVES: FeedSourceSpec[][] = [
       beat: 'Tech',
     },
     {
+      url: `https://news.google.com/rss/search?q=${encodeURIComponent('(தொழில்நுட்பம் OR செயற்கை நுண்ணறிவு OR டிஜிட்டல் OR இணையம்) மலேசியா when:1d')}&hl=ta&gl=MY&ceid=MY:ta`,
+      kind: 'rss',
+      lang: 'TA',
+      defaultSource: 'TechTA',
+      defaultDomain: 'news.google.com',
+      topic: 'Tech',
+      beat: 'Tech',
+    },
+    {
       url: 'https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-MY&gl=MY&ceid=MY:en',
       kind: 'rss',
       lang: 'EN',
@@ -335,6 +414,15 @@ const FEED_WAVES: FeedSourceSpec[][] = [
       kind: 'rss',
       lang: 'ZH',
       defaultSource: 'EconomyZH',
+      defaultDomain: 'news.google.com',
+      topic: 'Economy',
+      beat: 'Economy',
+    },
+    {
+      url: `https://news.google.com/rss/search?q=${encodeURIComponent('(பொருளாதாரம் OR ரிங்கிட் OR வணிகம் OR முதலீடு) மலேசியா when:1d')}&hl=ta&gl=MY&ceid=MY:ta`,
+      kind: 'rss',
+      lang: 'TA',
+      defaultSource: 'EconomyTA',
       defaultDomain: 'news.google.com',
       topic: 'Economy',
       beat: 'Economy',
@@ -370,6 +458,15 @@ const FEED_WAVES: FeedSourceSpec[][] = [
       beat: 'Entertainment',
     },
     {
+      url: `https://news.google.com/rss/search?q=${encodeURIComponent('(சினிமா OR இசை OR பொழுதுபோக்கு OR நடிகர் OR வைரல்) மலேசியா when:1d')}&hl=ta&gl=MY&ceid=MY:ta`,
+      kind: 'rss',
+      lang: 'TA',
+      defaultSource: 'EntertainmentTA',
+      defaultDomain: 'news.google.com',
+      topic: 'Entertainment',
+      beat: 'Entertainment',
+    },
+    {
       url: 'https://news.google.com/rss/search?q=(travel+OR+tourism+OR+airline+OR+AirAsia+OR+KLIA)+Malaysia+when:1d&hl=en-MY&gl=MY&ceid=MY:en',
       kind: 'rss',
       lang: 'EN',
@@ -396,7 +493,90 @@ const FEED_WAVES: FeedSourceSpec[][] = [
       topic: 'Travel',
       beat: 'Travel',
     },
+    {
+      url: `https://news.google.com/rss/search?q=${encodeURIComponent('(சுற்றுலா OR விமானம் OR ஏர் ஏசியா OR பயணிகள்) மலேசியா when:1d')}&hl=ta&gl=MY&ceid=MY:ta`,
+      kind: 'rss',
+      lang: 'TA',
+      defaultSource: 'TravelTA',
+      defaultDomain: 'news.google.com',
+      topic: 'Travel',
+      beat: 'Travel',
+    },
   ],
+];
+
+const MALAYSIA_REDDIT_SPECS: FeedSourceSpec[] = [
+  {
+    url: 'https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=malaysia&after={after24h}&limit=25&sort=desc',
+    kind: 'reddit-arctic',
+    lang: 'EN',
+    defaultSource: 'r/Malaysia',
+    defaultDomain: 'reddit.com/r/Malaysia',
+    topic: 'r/Malaysia',
+    beat: 'Reddit',
+    subredditDisplay: 'r/Malaysia',
+  },
+  {
+    url: 'https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=Malaysianow&after={after24h}&limit=20&sort=desc',
+    kind: 'reddit-arctic',
+    lang: 'EN',
+    defaultSource: 'r/Malaysianow',
+    defaultDomain: 'reddit.com/r/Malaysianow',
+    topic: 'r/Malaysianow',
+    beat: 'Reddit',
+    subredditDisplay: 'r/Malaysianow',
+  },
+  {
+    url: 'https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=Malaysians&after={after24h}&limit=25&sort=desc',
+    kind: 'reddit-arctic',
+    lang: 'EN',
+    defaultSource: 'r/Malaysians',
+    defaultDomain: 'reddit.com/r/Malaysians',
+    topic: 'r/Malaysians',
+    beat: 'Reddit',
+    subredditDisplay: 'r/Malaysians',
+  },
+  {
+    url: 'https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=KualaLumpur&after={after24h}&limit=25&sort=desc',
+    kind: 'reddit-arctic',
+    lang: 'EN',
+    defaultSource: 'r/KualaLumpur',
+    defaultDomain: 'reddit.com/r/KualaLumpur',
+    topic: 'r/KualaLumpur',
+    beat: 'Reddit',
+    subredditDisplay: 'r/KualaLumpur',
+  },
+  {
+    url: 'https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=ExpatInMalaysia&after={after24h}&limit=20&sort=desc',
+    kind: 'reddit-arctic',
+    lang: 'EN',
+    defaultSource: 'r/ExpatInMalaysia',
+    defaultDomain: 'reddit.com/r/ExpatInMalaysia',
+    topic: 'r/ExpatInMalaysia',
+    beat: 'Reddit',
+    subredditDisplay: 'r/ExpatInMalaysia',
+  },
+  {
+    url: 'https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=MalaysianFood&after={after24h}&limit=20&sort=desc',
+    kind: 'reddit-arctic',
+    lang: 'EN',
+    defaultSource: 'r/Malaysianfood',
+    defaultDomain: 'reddit.com/r/Malaysianfood',
+    topic: 'r/Malaysianfood',
+    beat: 'Reddit',
+    subredditDisplay: 'r/Malaysianfood',
+  },
+  {
+    url: `https://news.google.com/rss/search?q=${encodeURIComponent(
+      '(site:reddit.com/r/malaysia OR site:reddit.com/r/Malaysianow OR site:reddit.com/r/malaysians OR site:reddit.com/r/KualaLumpur OR site:reddit.com/r/ExpatInMalaysia OR site:reddit.com/r/Malaysianfood) when:1d'
+    )}&hl=en-MY&gl=MY&ceid=MY:en`,
+    kind: 'rss',
+    lang: 'EN',
+    defaultSource: 'r/Malaysia',
+    defaultDomain: 'reddit.com/r/Malaysia',
+    topic: 'Malaysian Reddit',
+    beat: 'Reddit',
+  },
 ];
 
 // Simple in-memory cache per wave+lang for 90 seconds so scrolling is fast
@@ -513,6 +693,9 @@ function detectLanguageHeuristic(
   if (/[\u4e00-\u9fff]/.test(text)) {
     return 'ZH';
   }
+  if (/[\u0B80-\u0BFF]/.test(text)) {
+    return 'TA';
+  }
 
   const lower = ` ${text.toLowerCase()} `;
   const bmMatches =
@@ -531,7 +714,7 @@ function detectLanguageHeuristic(
   if (bmMatches >= 1 && enMatches === 0) {
     return 'BM';
   }
-  if (enMatches >= 1 || fallback === 'ZH') {
+  if (enMatches >= 1 || fallback === 'ZH' || fallback === 'TA') {
     return 'EN';
   }
   return fallback;
@@ -543,42 +726,42 @@ function classifyBeatHeuristic(
 ): BeatCategory {
   const lower = ` ${text.toLowerCase()} `;
   if (
-    /(\bpolice\b|\bpolis\b|\barrest|\bditahan\b|\bcourt\b|\bmahkamah\b|\bcrime\b|\bjenayah\b|\bmurder\b|\bbunuh\b|\bfraud\b|\bscam\b|\bdrug\b|\bdadah\b|\brape\b|\brobbery\b|\bsamun\b|\bcharged\b|\bdidakwa\b|\binvestigat|\bsiasat|\bsuspect\b|\bsuspek\b|\bmacc\b|\bsprm\b|警方|逮捕|法庭|罪案|诈骗)/i.test(
+    /(\bpolice\b|\bpolis\b|\barrest|\bditahan\b|\bcourt\b|\bmahkamah\b|\bcrime\b|\bjenayah\b|\bmurder\b|\bbunuh\b|\bfraud\b|\bscam\b|\bdrug\b|\bdadah\b|\brape\b|\brobbery\b|\bsamun\b|\bcharged\b|\bdidakwa\b|\binvestigat|\bsiasat|\bsuspect\b|\bsuspek\b|\bmacc\b|\bsprm\b|警方|逮捕|法庭|罪案|诈骗|போலீஸ்|கைது|நீதிமன்றம்|குற்றம்|மோசடி|விசாரணை|கொலை)/i.test(
       lower
     )
   ) {
     return 'Crime';
   }
   if (
-    /(\bparliament\b|\bparlimen\b|\bminister\b|\bmenteri\b|\bcabinet\b|\bkabinet\b|\bpm\b|\banwar\b|\bumno\b|\bpas\b|\bdap\b|\bpkr\b|\bmadani\b|\belection\b|\bpilihan raya\b|\bpolitic|\bpolitik\b|\bpolicy\b|\bdasar\b|\bgovernment\b|\bkerajaan\b|国会|部长|首相|政治|政府)/i.test(
+    /(\bparliament\b|\bparlimen\b|\bminister\b|\bmenteri\b|\bcabinet\b|\bkabinet\b|\bpm\b|\banwar\b|\bumno\b|\bpas\b|\bdap\b|\bpkr\b|\bmadani\b|\belection\b|\bpilihan raya\b|\bpolitic|\bpolitik\b|\bpolicy\b|\bdasar\b|\bgovernment\b|\bkerajaan\b|国会|部长|首相|政治|政府|நாடாளுமன்றம்|அமைச்சர்|பிரதமர்|அரசியல்|அரசாங்கம்|தேர்தல்|அன்வார்)/i.test(
       lower
     )
   ) {
     return 'Politics';
   }
   if (
-    /(\btravel\b|\btourism\b|\bpelancongan\b|\bflight\b|\bpenerbangan\b|\bairline|\bairasia\b|\bmalaysia airlines\b|\bklia\b|\bairport\b|\bhotel\b|\bresort\b|\bvisa\b|\bcuti\b|\bholiday\b|\blangkawi\b|旅游|航班|机场|签证|酒店)/i.test(
+    /(\btravel\b|\btourism\b|\bpelancongan\b|\bflight\b|\bpenerbangan\b|\bairline|\bairasia\b|\bmalaysia airlines\b|\bklia\b|\bairport\b|\bhotel\b|\bresort\b|\bvisa\b|\bcuti\b|\bholiday\b|\blangkawi\b|旅游|航班|机场|签证|酒店|சுற்றுலா|விமானம்|ஏர் ஏசியா|ஹோட்டல்|விடுமுறை)/i.test(
       lower
     )
   ) {
     return 'Travel';
   }
   if (
-    /(\beconomy\b|\bekonomi\b|\bringgit\b|\bbank negara\b|\bbnm\b|\bbursa\b|\binflation\b|\bgdp\b|\btrade\b|\btariff|\binvestment\b|\bpelaburan\b|\btax\b|\bcukai\b|\bsubsid|\bprice\b|\bharga\b|\bsalary\b|\bgaji\b|经济|令吉|股市|通胀|投资|贸易)/i.test(
+    /(\beconomy\b|\bekonomi\b|\bringgit\b|\bbank negara\b|\bbnm\b|\bbursa\b|\binflation\b|\bgdp\b|\btrade\b|\btariff|\binvestment\b|\bpelaburan\b|\btax\b|\bcukai\b|\bsubsid|\bprice\b|\bharga\b|\bsalary\b|\bgaji\b|经济|令吉|股市|通胀|投资|贸易|பொருளாதாரம்|ரிங்கிட்|வணிகம்|முதலீடு|வரி|விலை|சம்பளம்)/i.test(
       lower
     )
   ) {
     return 'Economy';
   }
   if (
-    /(\btech\b|\bteknologi\b|\bai\b|\bapple\b|\biphone\b|\bsamsung\b|\belectric vehicle\b|\bev\b|\b5g\b|\btelco\b|\bcyber|\bapp\b|\bsoftware\b|\bdigital\b|\bsemiconductor\b|\bdata centre\b|科技|人工智能|电动车|芯片|数据中心)/i.test(
+    /(\btech\b|\bteknologi\b|\bai\b|\bapple\b|\biphone\b|\bsamsung\b|\belectric vehicle\b|\bev\b|\b5g\b|\btelco\b|\bcyber|\bapp\b|\bsoftware\b|\bdigital\b|\bsemiconductor\b|\bdata centre\b|科技|人工智能|电动车|芯片|数据中心|தொழில்நுட்பம்|செயற்கை நுண்ணறிவு|டிஜிட்டல்|இணையம்|செயலி)/i.test(
       lower
     )
   ) {
     return 'Tech';
   }
   if (
-    /(\bentertainment\b|\bhiburan\b|\bconcert\b|\bkonsert\b|\bcelebrity\b|\bselebriti\b|\bartist\b|\bartis\b|\bmovie\b|\bfilm\b|\bfilem\b|\bnetflix\b|\bmusic\b|\bsinger\b|\bpenyanyi\b|\bbts\b|\bk-pop\b|\bviral\b|\btular\b|\bdrama\b|娱乐|演唱会|艺人|电影|明星)/i.test(
+    /(\bentertainment\b|\bhiburan\b|\bconcert\b|\bkonsert\b|\bcelebrity\b|\bselebriti\b|\bartist\b|\bartis\b|\bmovie\b|\bfilm\b|\bfilem\b|\bnetflix\b|\bmusic\b|\bsinger\b|\bpenyanyi\b|\bbts\b|\bk-pop\b|\bviral\b|\btular\b|\bdrama\b|娱乐|演唱会|艺人|电影|明星|சினிமா|இசை|பொழுதுபோக்கு|நடிகர்|நடிகை|வைரல்|திரையுலகம்|பாடகர்)/i.test(
       lower
     )
   ) {
@@ -627,6 +810,19 @@ function parseStandardRss(xml: string, spec: FeedSourceSpec): RawParsedArticle[]
       }
     }
 
+    const extractedDomain = extractDomain(sourceUrlAttr || link, spec.defaultDomain);
+    if (
+      spec.lang === 'TA' &&
+      (/(tamilmurasu\.com\.sg|dailythanthi\.com|dinamalar\.com|dinamani\.com|hindutamil\.in|vikatan\.com|puthiyathalaimurai\.com|polimernews\.com|thanthitv\.com|oneindia\.com|asianetnews\.com|ibctamil\.com|lankasri\.com|tamilwin\.com|virakesari\.lk|thinakaran\.lk)/i.test(
+        extractedDomain
+      ) ||
+        /^(overview:\s*latest news|latest news\s*[-–|]|quick news\s*&?\s*shorts)/i.test(
+          rawTitle
+        ))
+    ) {
+      continue;
+    }
+
     let cleanSnippet = '';
     const relatedAngles: string[] = [];
 
@@ -650,14 +846,19 @@ function parseStandardRss(xml: string, spec: FeedSourceSpec): RawParsedArticle[]
     } else if (!/<a\b[^>]*news\.google\.com/i.test(rawDescHtml)) {
       const stripped = stripTags(rawDescHtml)
         .replace(/See more headlines & perspectives on Google News/gi, '')
+        .replace(/\bThe post\b[\s\S]*?\bappeared first on\b[\s\S]*$/i, '')
+        .replace(/\bappeared first on\b[\s\S]*$/i, '')
+        .replace(/\[\s*(?:\.{3}|…)\s*\]\s*$/g, '')
         .trim();
+      const withoutTitle = stripped.replace(rawTitle, '').trim();
+      const candidateSnippet = withoutTitle.length >= 28 ? withoutTitle : stripped;
       if (
-        stripped &&
-        stripped !== rawTitle &&
-        stripped.toLowerCase() !== source.toLowerCase() &&
-        stripped.length >= 28
+        candidateSnippet &&
+        candidateSnippet !== rawTitle &&
+        candidateSnippet.toLowerCase() !== source.toLowerCase() &&
+        candidateSnippet.length >= 28
       ) {
-        cleanSnippet = stripped.replace(rawTitle, '').trim() || stripped;
+        cleanSnippet = candidateSnippet;
       }
     }
 
@@ -670,12 +871,31 @@ function parseStandardRss(xml: string, spec: FeedSourceSpec): RawParsedArticle[]
       ? classifyBeatHeuristic(`${rawTitle} ${cleanSnippet}`, spec.beat)
       : spec.beat;
 
-    const normalizedSource = normalizeSourceName(source);
-    const extractedDomain = extractDomain(sourceUrlAttr || link, spec.defaultDomain);
+    let normalizedSource = normalizeSourceName(source);
+    let finalDomain = extractedDomain;
+    let resolvedTopic =
+      detectedLang !== spec.lang &&
+      (spec.topic === 'Malaysia ZH' || spec.topic === 'Malaysia Tamil')
+        ? resolvedBeat
+        : spec.topic;
+
+    if (spec.beat === 'Reddit') {
+      rawTitle = rawTitle.replace(/\s*[-–|]\s*Reddit$/i, '').trim();
+      const subMatch = `${link} ${sourceUrlAttr} ${rawDescHtml}`.match(
+        /reddit\.com\/r\/([a-zA-Z0-9_]+)/i
+      );
+      if (subMatch?.[1]) {
+        const canonicalSub = canonicalizeSubredditLabel(subMatch[1]);
+        normalizedSource = canonicalSub;
+        finalDomain = `reddit.com/${canonicalSub}`;
+        resolvedTopic = canonicalSub;
+      }
+    }
+
     const combinedText = `${rawTitle} ${cleanSnippet}`;
     const isThreadsSignal =
       normalizedSource.toLowerCase().includes('threads') ||
-      extractedDomain.toLowerCase().includes('threads.') ||
+      finalDomain.toLowerCase().includes('threads.') ||
       /\bon threads\b|\bdi threads\b|\bthreads\b[\s\S]{0,40}\b(viral|tular|netizen|debate|spark|kecoh|trending)\b|\b(viral|tular|netizen)\b[\s\S]{0,40}\bthreads\b/i.test(
         combinedText
       );
@@ -685,15 +905,20 @@ function parseStandardRss(xml: string, spec: FeedSourceSpec): RawParsedArticle[]
       snippet: cleanSnippet,
       relatedAngles,
       source: normalizedSource,
-      sourceDomain: extractedDomain,
+      sourceDomain: finalDomain,
       sourceUrl: link || sourceUrlAttr,
       lang: detectedLang,
       pubDateMs,
       time: formatRelativeTime(pubDateMs),
       publishedTimestamp: formatMytTimestamp(pubDateMs),
-      trendTopic: spec.topic,
+      trendTopic: resolvedTopic,
       beat: resolvedBeat,
-      engagement: isThreadsSignal ? { platform: 'Threads' } : undefined,
+      engagement:
+        spec.beat === 'Reddit'
+          ? { platform: 'Reddit' }
+          : isThreadsSignal
+            ? { platform: 'Threads' }
+            : undefined,
     });
   }
 
@@ -779,12 +1004,150 @@ function parseTrendsRss(xml: string, spec: FeedSourceSpec): RawParsedArticle[] {
   return items;
 }
 
+const CANONICAL_SUBREDDITS: Record<string, string> = {
+  malaysia: 'r/Malaysia',
+  malaysianow: 'r/Malaysianow',
+  malaysians: 'r/Malaysians',
+  kualalumpur: 'r/KualaLumpur',
+  expatinmalaysia: 'r/ExpatInMalaysia',
+  malaysianfood: 'r/Malaysianfood',
+};
+
+function canonicalizeSubredditLabel(rawSub: string): string {
+  const cleaned = rawSub.replace(/^r\//i, '').trim();
+  const mapped = CANONICAL_SUBREDDITS[cleaned.toLowerCase()];
+  return mapped ?? (cleaned ? `r/${cleaned}` : 'r/Malaysia');
+}
+
+interface RedditSubmissionPayload {
+  title?: string;
+  selftext?: string;
+  permalink?: string;
+  url?: string;
+  domain?: string;
+  is_self?: boolean;
+  created_utc?: number;
+  score?: number;
+  num_comments?: number;
+  stickied?: boolean;
+  removed_by_category?: string | null;
+  link_flair_text?: string | null;
+  subreddit?: string;
+}
+
+function parseRedditSubmissions(
+  posts: RedditSubmissionPayload[],
+  spec: FeedSourceSpec
+): RawParsedArticle[] {
+  const parsed: RawParsedArticle[] = [];
+  const nowMs = Date.now();
+
+  for (const d of posts) {
+    if (!d || d.stickied || d.removed_by_category || !d.title || !d.created_utc) {
+      continue;
+    }
+
+    const cleanTitle = d.title.replace(/\s+/g, ' ').trim();
+    if (cleanTitle.length < 6 || /^\[(deleted|removed)\]$/i.test(cleanTitle)) {
+      continue;
+    }
+
+    const pubDateMs = d.created_utc * 1000;
+    if (!isWithinLast24Hours(pubDateMs, nowMs)) continue;
+
+    const subredditLabel =
+      spec.subredditDisplay ||
+      canonicalizeSubredditLabel(d.subreddit || spec.defaultSource);
+
+    const rawSelfText =
+      typeof d.selftext === 'string' &&
+      !/^\[(deleted|removed)\]$/i.test(d.selftext.trim())
+        ? decodeHtmlEntities(d.selftext)
+            .replace(/[\u200B-\u200D\uFEFF]/g, '')
+            .replace(/&\s*#?x?200b;?/gi, ' ')
+            .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
+            .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+            .replace(/https?:\/\/\S+/g, ' ')
+            .replace(/[#>*_`~]+/g, ' ')
+            .replace(/\\+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+        : '';
+
+    const commentCount = d.num_comments ?? 0;
+    const scoreCount = d.score ?? 0;
+    const externalDomain =
+      !d.is_self && d.domain && !/^(self\.|i\.redd\.it|v\.redd\.it|reddit\.com)/i.test(d.domain)
+        ? d.domain.replace(/^www\./, '')
+        : '';
+
+    const snippet = rawSelfText
+      ? rawSelfText.slice(0, 240)
+      : externalDomain
+        ? `Shared from ${externalDomain} on ${subredditLabel} (${scoreCount} upvotes · ${commentCount} comments).`
+        : `Active ${subredditLabel} discussion (${scoreCount} upvotes · ${commentCount} comments).`;
+
+    const permalink = d.permalink
+      ? d.permalink.startsWith('http')
+        ? d.permalink
+        : `https://www.reddit.com${d.permalink}`
+      : d.url ?? `https://www.reddit.com/${subredditLabel}/`;
+
+    const resolvedBeat = spec.autoClassifyBeat
+      ? classifyBeatHeuristic(`${cleanTitle} ${d.link_flair_text ?? ''} ${snippet}`, spec.beat)
+      : spec.beat;
+
+    const ageHours = Math.max(0.15, (nowMs - pubDateMs) / 3_600_000);
+    const repliesPerHour = commentCount / ageHours;
+    const flair = d.link_flair_text
+      ? decodeHtmlEntities(d.link_flair_text)
+          .replace(/:[a-zA-Z0-9_+-]+:/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+      : '';
+
+    parsed.push({
+      title: cleanTitle,
+      snippet,
+      relatedAngles: [],
+      source: subredditLabel,
+      sourceDomain: `reddit.com/${subredditLabel}`,
+      sourceUrl: permalink,
+      lang: detectLanguageHeuristic(`${cleanTitle} ${rawSelfText}`, 'EN'),
+      pubDateMs,
+      time: formatRelativeTime(pubDateMs),
+      publishedTimestamp: formatMytTimestamp(pubDateMs),
+      trendTopic: flair ? `${subredditLabel} · ${flair}` : subredditLabel,
+      beat: resolvedBeat,
+      engagement: {
+        platform: 'Reddit',
+        repliesOrComments: commentCount,
+        score: scoreCount,
+        repliesPerHour,
+      },
+    });
+  }
+
+  return parsed.sort((a, b) => {
+    const heatA =
+      (a.engagement?.repliesOrComments ?? 0) * 3 + (a.engagement?.score ?? 0);
+    const heatB =
+      (b.engagement?.repliesOrComments ?? 0) * 3 + (b.engagement?.score ?? 0);
+    if (heatB !== heatA) return heatB - heatA;
+    return b.pubDateMs - a.pubDateMs;
+  });
+}
+
 async function fetchSingleFeed(spec: FeedSourceSpec): Promise<RawParsedArticle[]> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timeoutMs = spec.kind === 'reddit-arctic' ? 6500 : 5000;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  const after24hSec = Math.floor((Date.now() - MAX_ARTICLE_AGE_MS) / 1000);
+  const resolvedUrl = spec.url.replace('{after24h}', String(after24hSec));
 
   try {
-    const res = await fetch(spec.url, {
+    const res = await fetch(resolvedUrl, {
       signal: controller.signal,
       headers: {
         'User-Agent':
@@ -794,77 +1157,23 @@ async function fetchSingleFeed(spec: FeedSourceSpec): Promise<RawParsedArticle[]
     });
     if (!res.ok) return [];
 
+    if (spec.kind === 'reddit-arctic') {
+      const json = (await res.json()) as {
+        data?: RedditSubmissionPayload[];
+      };
+      return parseRedditSubmissions(json.data ?? [], spec);
+    }
+
     if (spec.kind === 'reddit-json') {
       const json = (await res.json()) as {
         data?: {
-          children?: Array<{
-            data?: {
-              title?: string;
-              selftext?: string;
-              permalink?: string;
-              url?: string;
-              created_utc?: number;
-              score?: number;
-              num_comments?: number;
-              stickied?: boolean;
-              link_flair_text?: string;
-            };
-          }>;
+          children?: Array<{ data?: RedditSubmissionPayload }>;
         };
       };
-
-      const posts = json.data?.children ?? [];
-      const parsed: RawParsedArticle[] = [];
-      const nowMs = Date.now();
-
-      for (const child of posts) {
-        const d = child.data;
-        if (!d || d.stickied || !d.title || !d.created_utc) continue;
-
-        const pubDateMs = d.created_utc * 1000;
-        if (!isWithinLast24Hours(pubDateMs, nowMs)) continue;
-
-        const snippet = d.selftext
-          ? d.selftext.replace(/\s+/g, ' ').trim().slice(0, 220)
-          : `Active r/malaysia community thread with ${d.score ?? 0} upvotes and ${d.num_comments ?? 0} comments.`;
-
-        const permalink = d.permalink
-          ? `https://www.reddit.com${d.permalink}`
-          : d.url ?? 'https://www.reddit.com/r/malaysia/';
-
-        const resolvedBeat = spec.autoClassifyBeat
-          ? classifyBeatHeuristic(`${d.title} ${d.link_flair_text ?? ''} ${snippet}`, spec.beat)
-          : spec.beat;
-
-        const ageHours = Math.max(0.15, (nowMs - pubDateMs) / 3_600_000);
-        const commentCount = d.num_comments ?? 0;
-        const scoreCount = d.score ?? 0;
-        const repliesPerHour = commentCount / ageHours;
-
-        parsed.push({
-          title: d.title.trim(),
-          snippet,
-          relatedAngles: [],
-          source: 'RedditMY',
-          sourceDomain: 'reddit.com/r/malaysia',
-          sourceUrl: permalink,
-          lang: detectLanguageHeuristic(d.title, 'EN'),
-          pubDateMs,
-          time: formatRelativeTime(pubDateMs),
-          publishedTimestamp: formatMytTimestamp(pubDateMs),
-          trendTopic: d.link_flair_text
-            ? `r/malaysia · ${d.link_flair_text}`
-            : 'Viral Discussion',
-          beat: resolvedBeat,
-          engagement: {
-            platform: 'Reddit',
-            repliesOrComments: commentCount,
-            score: scoreCount,
-            repliesPerHour,
-          },
-        });
-      }
-      return parsed;
+      const posts = (json.data?.children ?? [])
+        .map((c) => c.data)
+        .filter((d): d is RedditSubmissionPayload => Boolean(d));
+      return parseRedditSubmissions(posts, spec);
     }
 
     const xml = await res.text();
@@ -880,7 +1189,10 @@ async function fetchSingleFeed(spec: FeedSourceSpec): Promise<RawParsedArticle[]
 }
 
 function normalizeText(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, ' ').trim();
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9\u4e00-\u9fff\u0B80-\u0BFF]+/g, ' ')
+    .trim();
 }
 
 function buildQueryFeedSpecs(query: string, beat: BeatFilter): FeedSourceSpec[] {
@@ -889,6 +1201,44 @@ function buildQueryFeedSpecs(query: string, beat: BeatFilter): FeedSourceSpec[] 
   const resolvedBeat: BeatCategory =
     beat === 'All Beats' ? 'Politics' : beat;
   const autoClassifyBeat = beat === 'All Beats';
+
+  if (beat === 'Reddit') {
+    const subredditNames = [
+      { api: 'malaysia', display: 'r/Malaysia' },
+      { api: 'Malaysianow', display: 'r/Malaysianow' },
+      { api: 'Malaysians', display: 'r/Malaysians' },
+      { api: 'KualaLumpur', display: 'r/KualaLumpur' },
+      { api: 'ExpatInMalaysia', display: 'r/ExpatInMalaysia' },
+      { api: 'MalaysianFood', display: 'r/Malaysianfood' },
+    ];
+    return [
+      ...subredditNames.map(
+        (sub): FeedSourceSpec => ({
+          url: `https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=${sub.api}&title=${encodeURIComponent(
+            cleanQuery
+          )}&after={after24h}&limit=15&sort=desc`,
+          kind: 'reddit-arctic',
+          lang: 'EN',
+          defaultSource: sub.display,
+          defaultDomain: `reddit.com/${sub.display}`,
+          topic: sub.display,
+          beat: 'Reddit',
+          subredditDisplay: sub.display,
+        })
+      ),
+      {
+        url: `https://news.google.com/rss/search?q=${encodeURIComponent(
+          `${cleanQuery} (site:reddit.com/r/malaysia OR site:reddit.com/r/Malaysianow OR site:reddit.com/r/malaysians OR site:reddit.com/r/KualaLumpur OR site:reddit.com/r/ExpatInMalaysia OR site:reddit.com/r/Malaysianfood) when:1d`
+        )}&hl=en-MY&gl=MY&ceid=MY:en`,
+        kind: 'rss',
+        lang: 'EN',
+        defaultSource: 'r/Malaysia',
+        defaultDomain: 'reddit.com/r/Malaysia',
+        topic: topicLabel,
+        beat: 'Reddit',
+      },
+    ];
+  }
 
   return [
     {
@@ -927,6 +1277,18 @@ function buildQueryFeedSpecs(query: string, beat: BeatFilter): FeedSourceSpec[] 
       beat: resolvedBeat,
       autoClassifyBeat,
     },
+    {
+      url: `https://news.google.com/rss/search?q=${encodeURIComponent(
+        `${cleanQuery} மலேசியா when:1d`
+      )}&hl=ta&gl=MY&ceid=MY:ta`,
+      kind: 'rss',
+      lang: 'TA',
+      defaultSource: 'TamilWireMY',
+      defaultDomain: 'news.google.com',
+      topic: topicLabel,
+      beat: resolvedBeat,
+      autoClassifyBeat,
+    },
   ];
 }
 
@@ -946,11 +1308,20 @@ async function fetchWaveArticles(
 
   let specs: FeedSourceSpec[];
   if (cleanQuery) {
-    const querySpecs = buildQueryFeedSpecs(query, beatFilter);
-    specs =
-      langFilter === 'All'
-        ? querySpecs
-        : querySpecs.filter((spec) => spec.lang === langFilter);
+    if (beatFilter === 'Reddit') {
+      specs = [
+        ...MALAYSIA_REDDIT_SPECS,
+        ...buildQueryFeedSpecs(query, 'Reddit').filter((s) => s.kind === 'rss'),
+      ];
+    } else {
+      const querySpecs = buildQueryFeedSpecs(query, beatFilter);
+      specs =
+        langFilter === 'All'
+          ? querySpecs
+          : querySpecs.filter((spec) => spec.lang === langFilter);
+    }
+  } else if (beatFilter === 'Reddit') {
+    specs = MALAYSIA_REDDIT_SPECS;
   } else if (beatFilter !== 'All Beats') {
     const beatSpecs = FEED_WAVES.flat().filter(
       (spec) => !spec.autoClassifyBeat && spec.beat === beatFilter
@@ -966,22 +1337,63 @@ async function fetchWaveArticles(
     }
   } else {
     const wave = FEED_WAVES[waveIndex % FEED_WAVES.length];
-    specs =
-      langFilter === 'All'
-        ? wave
-        : FEED_WAVES.flat().filter((spec) => spec.lang === langFilter);
+    if (langFilter === 'All') {
+      specs = wave;
+    } else if (langFilter === 'TA') {
+      // Fetch Wave 0 Malaysian Tamil portals first alongside rotating beat feeds to avoid Google News burst 429s
+      const primaryWaveSpecs = FEED_WAVES[0].filter((spec) => spec.lang === 'TA');
+      const rotatedBeatSpecs =
+        waveIndex % FEED_WAVES.length === 0
+          ? FEED_WAVES[1].filter((spec) => spec.lang === 'TA')
+          : wave.filter((spec) => spec.lang === 'TA');
+      specs = [...primaryWaveSpecs, ...rotatedBeatSpecs];
+    } else {
+      specs = FEED_WAVES.flat().filter((spec) => spec.lang === langFilter);
+    }
   }
 
-  const results = await Promise.all(specs.map(fetchSingleFeed));
-  const merged = results.flat();
+  // Fetch Arctic Shift subreddit calls in small batches of 2 with a brief pause to prevent upstream burst drops
+  const arcticSpecs = specs.filter((s) => s.kind === 'reddit-arctic');
+  const otherSpecs = specs.filter((s) => s.kind !== 'reddit-arctic');
 
-  // Deduplicate & merge similar stories (pre-translation), enforce 24-hour recency window, sort newest first
+  const otherPromise = Promise.all(otherSpecs.map(fetchSingleFeed));
+  const arcticResults: RawParsedArticle[][] = [];
+  for (let i = 0; i < arcticSpecs.length; i += 2) {
+    const pair = arcticSpecs.slice(i, i + 2);
+    const pairRes = await Promise.all(pair.map(fetchSingleFeed));
+    arcticResults.push(...pairRes);
+    if (i + 2 < arcticSpecs.length) {
+      await new Promise((r) => setTimeout(r, 120));
+    }
+  }
+  const otherResults = await otherPromise;
+  const merged = [...arcticResults.flat(), ...otherResults.flat()];
+
+  // Deduplicate & merge similar stories (pre-translation), enforce 24-hour recency window
+  // For Reddit beat, prioritize active discussion heat (comments*3 + score) over 0-comment newest posts
+  const sortedMerged =
+    beatFilter === 'Reddit'
+      ? [...merged].sort((a, b) => {
+          const heatA =
+            (a.engagement?.repliesOrComments ?? 0) * 3 + (a.engagement?.score ?? 0);
+          const heatB =
+            (b.engagement?.repliesOrComments ?? 0) * 3 + (b.engagement?.score ?? 0);
+          if (heatB !== heatA) return heatB - heatA;
+          return b.pubDateMs - a.pubDateMs;
+        })
+      : [...merged].sort((a, b) => b.pubDateMs - a.pubDateMs);
+
+  const queryTerms = cleanQuery ? cleanQuery.split(/\s+/).filter(Boolean) : [];
   const seen = new Set<string>();
   const deduped: RawParsedArticle[] = [];
-  for (const item of merged.sort((a, b) => b.pubDateMs - a.pubDateMs)) {
+  for (const item of sortedMerged) {
     if (!isWithinLast24Hours(item.pubDateMs, nowMs)) continue;
     if (langFilter !== 'All' && item.lang !== langFilter) continue;
     if (beatFilter !== 'All Beats' && item.beat !== beatFilter) continue;
+    if (beatFilter === 'Reddit' && queryTerms.length > 0) {
+      const hay = `${item.title} ${item.snippet} ${item.source} ${item.trendTopic}`.toLowerCase();
+      if (!queryTerms.every((t) => hay.includes(t))) continue;
+    }
     const key = normalizeText(item.title);
     if (!key) continue;
 
@@ -1060,18 +1472,51 @@ async function fetchWaveArticles(
     deduped.push({ ...item, mergedSources: item.mergedSources ? [...item.mergedSources] : [] });
   }
 
-  // If language filter is 'All', interleave EN/BM/ZH/Trends so feed feels balanced
   let ordered = deduped;
-  if (langFilter === 'All') {
+  if (beatFilter === 'Reddit') {
+    // Round-robin interleave across Malaysian subreddits so every page shows diverse communities
+    const subOrder = [
+      'r/Malaysia',
+      'r/Malaysianow',
+      'r/Malaysians',
+      'r/KualaLumpur',
+      'r/ExpatInMalaysia',
+      'r/Malaysianfood',
+    ];
+    const buckets = new Map<string, RawParsedArticle[]>();
+    for (const sub of subOrder) buckets.set(sub, []);
+    for (const item of deduped) {
+      const bucket = buckets.get(item.source);
+      if (bucket) {
+        bucket.push(item);
+      } else {
+        const other = buckets.get('other') ?? [];
+        other.push(item);
+        buckets.set('other', other);
+      }
+    }
+    const interleavedReddit: RawParsedArticle[] = [];
+    const allBuckets = Array.from(buckets.values());
+    const maxLen = Math.max(0, ...allBuckets.map((b) => b.length));
+    for (let i = 0; i < maxLen; i++) {
+      for (const b of allBuckets) {
+        if (b[i]) interleavedReddit.push(b[i]);
+      }
+    }
+    ordered = interleavedReddit;
+  } else if (langFilter === 'All') {
+    // If language filter is 'All', interleave EN/BM/ZH/TA so feed feels balanced
     const en = deduped.filter((i) => i.lang === 'EN');
     const bm = deduped.filter((i) => i.lang === 'BM');
     const zh = deduped.filter((i) => i.lang === 'ZH');
+    const ta = deduped.filter((i) => i.lang === 'TA');
     const interleaved: RawParsedArticle[] = [];
-    const maxLen = Math.max(en.length, bm.length, zh.length);
+    const maxLen = Math.max(en.length, bm.length, zh.length, ta.length);
     for (let i = 0; i < maxLen; i++) {
       if (en[i]) interleaved.push(en[i]);
       if (bm[i]) interleaved.push(bm[i]);
       if (zh[i]) interleaved.push(zh[i]);
+      if (ta[i]) interleaved.push(ta[i]);
     }
     ordered = interleaved;
   }
@@ -1116,7 +1561,7 @@ async function enrichWithGemini(
       model: 'gemini-4-hydrogen',
       contents: `You are an editor at SAYS News Pulse in Malaysia.
 For each news item below, return:
-1. englishHeadline: A crisp, accurate English headline (translate if the original title is in BM or ZH; keep faithful to the facts).
+1. englishHeadline: A crisp, accurate English headline (translate if the original title is in BM, ZH, or Tamil; keep faithful to the facts).
 2. englishPreview: A concise 1-sentence English preview.
 3. bullets: Exactly 3 concise English editorial bullet points summarizing the story based strictly on the provided title, source, and snippet.
 
@@ -1228,7 +1673,11 @@ async function translateSingleWithDuckDuckGo(
   lang: LangCode
 ): Promise<string | null> {
   const fromCode =
-    lang === 'ZH' || /[\u4e00-\u9fff]/.test(text) ? 'zh-Hans' : 'ms';
+    lang === 'ZH' || /[\u4e00-\u9fff]/.test(text)
+      ? 'zh-Hans'
+      : lang === 'TA' || /[\u0B80-\u0BFF]/.test(text)
+        ? 'ta'
+        : 'ms';
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const vqd = await getDuckDuckGoVqd(attempt > 0);
@@ -1278,7 +1727,11 @@ async function translateSingleWithMozhi(
   lang: LangCode
 ): Promise<string | null> {
   const fromCode =
-    lang === 'ZH' || /[\u4e00-\u9fff]/.test(text) ? 'zh' : 'ms';
+    lang === 'ZH' || /[\u4e00-\u9fff]/.test(text)
+      ? 'zh'
+      : lang === 'TA' || /[\u0B80-\u0BFF]/.test(text)
+        ? 'ta'
+        : 'ms';
 
   for (const engine of ['duckduckgo', 'yandex'] as const) {
     const controller = new AbortController();
@@ -1307,6 +1760,9 @@ async function translateSingleWithMozhi(
 function getMyMemoryLangPair(lang: LangCode, text: string): string {
   if (lang === 'ZH' || /[\u4e00-\u9fff]/.test(text)) {
     return 'zh-CN|en';
+  }
+  if (lang === 'TA' || /[\u0B80-\u0BFF]/.test(text)) {
+    return 'ta|en';
   }
   return 'ms|en';
 }
@@ -1355,7 +1811,11 @@ async function translateToEnglish(text: string, lang: LangCode): Promise<string>
   const trimmed = text.trim();
   if (!trimmed) return '';
 
-  const effectiveLang: LangCode = /[\u4e00-\u9fff]/.test(trimmed) ? 'ZH' : lang;
+  const effectiveLang: LangCode = /[\u4e00-\u9fff]/.test(trimmed)
+    ? 'ZH'
+    : /[\u0B80-\u0BFF]/.test(trimmed)
+      ? 'TA'
+      : lang;
   const cacheKey = `${effectiveLang}:${trimmed}`;
   const cached = translationCache.get(cacheKey);
   if (cached) return cached;
@@ -1418,7 +1878,7 @@ async function translateToEnglish(text: string, lang: LangCode): Promise<string>
 function needsEnglishTranslation(text: string, lang: LangCode): boolean {
   if (!text.trim()) return false;
   if (lang !== 'EN') return true;
-  if (/[\u4e00-\u9fff]/.test(text)) return true;
+  if (/[\u4e00-\u9fff\u0B80-\u0BFF]/.test(text)) return true;
   return detectLanguageHeuristic(text, 'EN') !== 'EN';
 }
 
@@ -1582,7 +2042,9 @@ async function getEndlessNewsPage(params: {
           : Promise.resolve(secondaryText),
         /[\u4e00-\u9fff]/.test(item.trendTopic)
           ? translateToEnglish(item.trendTopic, 'ZH')
-          : Promise.resolve(item.trendTopic),
+          : /[\u0B80-\u0BFF]/.test(item.trendTopic)
+            ? translateToEnglish(item.trendTopic, 'TA')
+            : Promise.resolve(item.trendTopic),
       ]);
 
       return {
@@ -1631,7 +2093,9 @@ async function getEndlessNewsPage(params: {
         ? 'Translated from BM'
         : item.lang === 'ZH'
           ? 'Translated from ZH'
-          : 'EN';
+          : item.lang === 'TA'
+            ? 'Translated from Tamil'
+            : 'EN';
 
     const originalExcerpt = item.snippet
       ? [item.snippet]
@@ -1870,6 +2334,7 @@ const VALID_BEATS = new Set<BeatFilter>([
   'Entertainment',
   'Crime',
   'Politics',
+  'Reddit',
 ]);
 
 async function startServer() {
@@ -1886,9 +2351,13 @@ async function startServer() {
         excludeHeadlines?: unknown;
       };
 
-      const langRaw = typeof body.lang === 'string' ? body.lang : 'All';
+      const langRaw = typeof body.lang === 'string' ? body.lang.trim() : 'All';
       const lang: LangFilter =
-        langRaw === 'EN' || langRaw === 'BM' || langRaw === 'ZH' ? langRaw : 'All';
+        langRaw === 'EN' || langRaw === 'BM' || langRaw === 'ZH' || langRaw === 'TA'
+          ? langRaw
+          : langRaw.toLowerCase() === 'tamil'
+            ? 'TA'
+            : 'All';
 
       const beatRaw = typeof body.beat === 'string' ? body.beat : 'All Beats';
       const beat: BeatFilter = VALID_BEATS.has(beatRaw as BeatFilter)
